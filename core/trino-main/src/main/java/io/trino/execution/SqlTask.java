@@ -56,7 +56,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
-import java.util.UUID;
+import java.util.SplittableRandom;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -85,9 +85,11 @@ import static java.util.concurrent.TimeUnit.MILLISECONDS;
 public class SqlTask
 {
     private static final Logger log = Logger.get(SqlTask.class);
+    private static final SplittableRandom RANDOM = new SplittableRandom();
+    private static final ThreadLocal<SplittableRandom> RNG = ThreadLocal.withInitial(RANDOM::split);
 
     private final TaskId taskId;
-    private final String taskInstanceId;
+    private final long taskInstanceId;
     private final URI location;
     private final String nodeId;
     private final AtomicBoolean speculative = new AtomicBoolean(false);
@@ -144,7 +146,7 @@ public class SqlTask
             ExchangeManagerRegistry exchangeManagerRegistry)
     {
         this.taskId = requireNonNull(taskId, "taskId is null");
-        this.taskInstanceId = UUID.randomUUID().toString();
+        this.taskInstanceId = RNG.get().nextLong();
         this.location = requireNonNull(location, "location is null");
         this.nodeId = requireNonNull(nodeId, "nodeId is null");
         this.queryContext = requireNonNull(queryContext, "queryContext is null");
@@ -265,7 +267,7 @@ public class SqlTask
         return taskStateMachine.getTaskId();
     }
 
-    public String getTaskInstanceId()
+    public long getTaskInstanceId()
     {
         return taskInstanceId;
     }
