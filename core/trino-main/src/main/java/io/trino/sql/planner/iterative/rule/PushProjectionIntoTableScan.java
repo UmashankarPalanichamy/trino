@@ -63,156 +63,179 @@ import static java.util.Objects.requireNonNull;
 import static java.util.function.Function.identity;
 
 public class PushProjectionIntoTableScan
-        implements Rule<ProjectNode>
-{
-    private static final Capture<TableScanNode> TABLE_SCAN = newCapture();
-    private static final Pattern<ProjectNode> PATTERN = project().with(source().matching(
-            tableScan().capturedAs(TABLE_SCAN)));
+                implements Rule<ProjectNode> {
+        private static final Capture<TableScanNode> TABLE_SCAN = newCapture();
+        private static final Pattern<ProjectNode> PATTERN = project().with(source().matching(
+                        tableScan().capturedAs(TABLE_SCAN)));
 
-    private final PlannerContext plannerContext;
-    private final ScalarStatsCalculator scalarStatsCalculator;
+        private final PlannerContext plannerContext;
+        private final ScalarStatsCalculator scalarStatsCalculator;
 
-    public PushProjectionIntoTableScan(PlannerContext plannerContext, ScalarStatsCalculator scalarStatsCalculator)
-    {
-        this.plannerContext = plannerContext;
-        this.scalarStatsCalculator = requireNonNull(scalarStatsCalculator, "scalarStatsCalculator is null");
-    }
-
-    @Override
-    public Pattern<ProjectNode> getPattern()
-    {
-        return PATTERN;
-    }
-
-    @Override
-    public boolean isEnabled(Session session)
-    {
-        return isAllowPushdownIntoConnectors(session);
-    }
-
-    @Override
-    public Result apply(ProjectNode project, Captures captures, Context context)
-    {
-        TableScanNode tableScan = captures.get(TABLE_SCAN);
-
-        Session session = context.getSession();
-
-        // Extract translatable components from projection expressions. Prepare a mapping from these internal
-        // expression nodes to corresponding ConnectorExpression translations.
-        Map<NodeRef<Expression>, ConnectorExpression> partialTranslations = project.getAssignments().getMap().entrySet().stream()
-                .flatMap(expression ->
-                        extractPartialTranslations(
-                                expression.getValue(),
-                                session
-                        ).entrySet().stream())
-                // Filter out constant expressions. Constant expressions should not be pushed to the connector.
-                .filter(entry -> !(entry.getValue() instanceof io.trino.spi.expression.Constant))
-                // Avoid duplicates
-                .collect(toImmutableMap(Map.Entry::getKey, Map.Entry::getValue, (first, ignore) -> first));
-
-        List<NodeRef<Expression>> nodesForPartialProjections = ImmutableList.copyOf(partialTranslations.keySet());
-        List<ConnectorExpression> connectorPartialProjections = ImmutableList.copyOf(partialTranslations.values());
-
-        Map<String, Symbol> inputVariableMappings = tableScan.getAssignments().keySet().stream()
-                .collect(toImmutableMap(Symbol::name, identity()));
-        Map<String, ColumnHandle> assignments = inputVariableMappings.entrySet().stream()
-                .collect(toImmutableMap(Entry::getKey, entry -> tableScan.getAssignments().get(entry.getValue())));
-
-        Optional<ProjectionApplicationResult<TableHandle>> result = plannerContext.getMetadata().applyProjection(session, tableScan.getTable(), connectorPartialProjections, assignments);
-
-        if (result.isEmpty()) {
-            return Result.empty();
+        public PushProjectionIntoTableScan(PlannerContext plannerContext, ScalarStatsCalculator scalarStatsCalculator) {
+                this.plannerContext = plannerContext;
+                this.scalarStatsCalculator = requireNonNull(scalarStatsCalculator, "scalarStatsCalculator is null");
         }
 
-        List<ConnectorExpression> newConnectorPartialProjections = result.get().getProjections();
-        checkState(newConnectorPartialProjections.size() == connectorPartialProjections.size(),
-                "Mismatch between input and output projections from the connector: expected %s but got %s",
-                connectorPartialProjections.size(),
-                newConnectorPartialProjections.size());
-
-        List<Symbol> newScanOutputs = new ArrayList<>();
-        Map<Symbol, ColumnHandle> newScanAssignments = new HashMap<>();
-        Map<String, Symbol> variableMappings = new HashMap<>();
-        for (Assignment assignment : result.get().getAssignments()) {
-            Symbol symbol = context.getSymbolAllocator().newSymbol(assignment.getVariable(), assignment.getType());
-
-            newScanOutputs.add(symbol);
-            newScanAssignments.put(symbol, assignment.getColumn());
-            variableMappings.put(assignment.getVariable(), symbol);
+        @Override
+        public Pattern<ProjectNode> getPattern() {
+                return PATTERN;
         }
 
-        // Translate partial connector projections back to new partial projections
-        List<Expression> newPartialProjections = newConnectorPartialProjections.stream()
-                .map(expression -> {
-                    Expression translated = ConnectorExpressionTranslator.translate(session, expression, plannerContext, variableMappings);
-                    // ConnectorExpressionTranslator may or may not preserve optimized form of expressions during round-trip. Avoid potential optimizer loop
-                    // by ensuring expression is optimized.
-                    return newOptimizer(plannerContext).process(translated, session, ImmutableMap.of()).orElse(translated);
-                })
-                .collect(toImmutableList());
-
-        // Map internal node references to new partial projections
-        ImmutableMap.Builder<NodeRef<Expression>, Expression> nodesToNewPartialProjectionsBuilder = ImmutableMap.builder();
-        for (int i = 0; i < nodesForPartialProjections.size(); i++) {
-            nodesToNewPartialProjectionsBuilder.put(nodesForPartialProjections.get(i), newPartialProjections.get(i));
+        @Override
+        public boolean isEnabled(Session session) {
+                return isAllowPushdownIntoConnectors(session);
         }
-        Map<NodeRef<Expression>, Expression> nodesToNewPartialProjections = nodesToNewPartialProjectionsBuilder.buildOrThrow();
 
-        // Stitch partial translations to form new complete projections
-        Assignments.Builder newProjectionAssignments = Assignments.builder();
-        project.getAssignments().entrySet().forEach(entry -> {
-            newProjectionAssignments.put(entry.getKey(), replaceExpression(entry.getValue(), nodesToNewPartialProjections));
-        });
+        @Override
+        public Result apply(ProjectNode project, Captures captures, Context context) {
+                TableScanNode tableScan = captures.get(TABLE_SCAN);
 
-        Optional<PlanNodeStatsEstimate> newStatistics = tableScan.getStatistics().map(statistics -> {
-            PlanNodeStatsEstimate.Builder builder = PlanNodeStatsEstimate.builder();
-            builder.setOutputRowCount(statistics.getOutputRowCount());
+                Session session = context.getSession();
 
-            for (int i = 0; i < connectorPartialProjections.size(); i++) {
-                ConnectorExpression inputConnectorExpression = connectorPartialProjections.get(i);
-                ConnectorExpression resultConnectorExpression = newConnectorPartialProjections.get(i);
-                if (!(resultConnectorExpression instanceof Variable)) {
-                    continue;
+                // Extract translatable components from projection expressions. Prepare a
+                // mapping from these internal
+                // expression nodes to corresponding ConnectorExpression translations.
+                Map<NodeRef<Expression>, ConnectorExpression> partialTranslations = project.getAssignments().getMap()
+                                .entrySet()
+                                .stream()
+                                .flatMap(expression -> extractPartialTranslations(
+                                                expression.getValue(),
+                                                session).entrySet().stream())
+                                // Filter out constant expressions. Constant expressions should not be pushed to
+                                // the connector.
+                                .filter(entry -> !(entry.getValue() instanceof io.trino.spi.expression.Constant))
+                                // Avoid duplicates
+                                .collect(toImmutableMap(Map.Entry::getKey, Map.Entry::getValue,
+                                                (first, ignore) -> first));
+
+                List<NodeRef<Expression>> nodesForPartialProjections = ImmutableList
+                                .copyOf(partialTranslations.keySet());
+                List<ConnectorExpression> connectorPartialProjections = ImmutableList
+                                .copyOf(partialTranslations.values());
+
+                Map<String, Symbol> inputVariableMappings = tableScan.getAssignments().keySet().stream()
+                                .collect(toImmutableMap(Symbol::name, identity()));
+                Map<String, ColumnHandle> assignments = inputVariableMappings.entrySet().stream()
+                                .collect(toImmutableMap(Entry::getKey,
+                                                entry -> tableScan.getAssignments().get(entry.getValue())));
+
+                Optional<ProjectionApplicationResult<TableHandle>> result = plannerContext.getMetadata()
+                                .applyProjection(session, tableScan.getTable(), connectorPartialProjections,
+                                                assignments);
+
+                if (result.isEmpty()) {
+                        return Result.empty();
                 }
-                String resultVariableName = ((Variable) resultConnectorExpression).getName();
-                Expression inputExpression = ConnectorExpressionTranslator.translate(session, inputConnectorExpression, plannerContext, inputVariableMappings);
-                SymbolStatsEstimate symbolStatistics = scalarStatsCalculator.calculate(inputExpression, statistics, session);
-                builder.addSymbolStatistics(variableMappings.get(resultVariableName), symbolStatistics);
-            }
-            return builder.build();
-        });
 
-        verifyTablePartitioning(context, tableScan, result.get().getHandle());
-        return Result.ofPlanNode(
-                new ProjectNode(
-                        context.getIdAllocator().getNextId(),
-                        new TableScanNode(
-                                tableScan.getId(),
-                                result.get().getHandle(),
-                                newScanOutputs,
-                                newScanAssignments,
-                                TupleDomain.all(),
-                                newStatistics,
-                                tableScan.isUpdateTarget(),
-                                tableScan.getUseConnectorNodePartitioning()),
-                        newProjectionAssignments.build()));
-    }
+                List<ConnectorExpression> newConnectorPartialProjections = result.get().getProjections();
+                checkState(newConnectorPartialProjections.size() == connectorPartialProjections.size(),
+                                "Mismatch between input and output projections from the connector: expected %s but got %s",
+                                connectorPartialProjections.size(),
+                                newConnectorPartialProjections.size());
 
-    // PushProjectionIntoTableScan might be executed after AddExchanges and DetermineTableScanNodePartitioning.
-    // In that case, table scan node partitioning (if present) was used to fragment plan with ExchangeNodes.
-    // Therefore table scan node partitioning should not change after AddExchanges is executed since it would
-    // make plan with ExchangeNodes invalid.
-    private void verifyTablePartitioning(
-            Context context,
-            TableScanNode oldTableScan,
-            TableHandle newTable)
-    {
-        if (oldTableScan.getUseConnectorNodePartitioning().isEmpty()) {
-            return;
+                List<Symbol> newScanOutputs = new ArrayList<>();
+                Map<Symbol, ColumnHandle> newScanAssignments = new HashMap<>();
+                Map<String, Symbol> variableMappings = new HashMap<>();
+                for (Assignment assignment : result.get().getAssignments()) {
+                        Symbol symbol = context.getSymbolAllocator().newSymbol(assignment.getVariable(),
+                                        assignment.getType());
+
+                        newScanOutputs.add(symbol);
+                        newScanAssignments.put(symbol, assignment.getColumn());
+                        variableMappings.put(assignment.getVariable(), symbol);
+                }
+
+                // Translate partial connector projections back to new partial projections
+                List<Expression> newPartialProjections = newConnectorPartialProjections.stream()
+                                .map(expression -> {
+                                        Expression translated = ConnectorExpressionTranslator.translate(session,
+                                                        expression, plannerContext,
+                                                        variableMappings);
+                                        // ConnectorExpressionTranslator may or may not preserve optimized form of
+                                        // expressions during round-trip. Avoid potential optimizer loop
+                                        // by ensuring expression is optimized.
+                                        return newOptimizer(plannerContext)
+                                                        .process(translated, session, ImmutableMap.of())
+                                                        .orElse(translated);
+                                })
+                                .collect(toImmutableList());
+
+                // Map internal node references to new partial projections
+                ImmutableMap.Builder<NodeRef<Expression>, Expression> nodesToNewPartialProjectionsBuilder = ImmutableMap
+                                .builder();
+                for (int i = 0; i < nodesForPartialProjections.size(); i++) {
+                        nodesToNewPartialProjectionsBuilder.put(nodesForPartialProjections.get(i),
+                                        newPartialProjections.get(i));
+                }
+                Map<NodeRef<Expression>, Expression> nodesToNewPartialProjections = nodesToNewPartialProjectionsBuilder
+                                .buildOrThrow();
+
+                // Stitch partial translations to form new complete projections
+                Assignments.Builder newProjectionAssignments = Assignments.builder();
+                project.getAssignments().entrySet().forEach(entry -> {
+                        newProjectionAssignments.put(entry.getKey(),
+                                        replaceExpression(entry.getValue(), nodesToNewPartialProjections));
+                });
+
+                Optional<PlanNodeStatsEstimate> newStatistics = tableScan.getStatistics().map(statistics -> {
+                        PlanNodeStatsEstimate.Builder builder = PlanNodeStatsEstimate.builder();
+                        builder.setOutputRowCount(statistics.getOutputRowCount());
+
+                        for (int i = 0; i < connectorPartialProjections.size(); i++) {
+                                ConnectorExpression inputConnectorExpression = connectorPartialProjections.get(i);
+                                ConnectorExpression resultConnectorExpression = newConnectorPartialProjections.get(i);
+                                if (!(resultConnectorExpression instanceof Variable)) {
+                                        continue;
+                                }
+                                String resultVariableName = ((Variable) resultConnectorExpression).getName();
+                                Expression inputExpression = ConnectorExpressionTranslator.translate(session,
+                                                inputConnectorExpression,
+                                                plannerContext, inputVariableMappings);
+                                SymbolStatsEstimate symbolStatistics = scalarStatsCalculator.calculate(inputExpression,
+                                                statistics,
+                                                session);
+                                builder.addSymbolStatistics(variableMappings.get(resultVariableName), symbolStatistics);
+                        }
+                        return builder.build();
+                });
+
+                verifyTablePartitioning(context, tableScan, result.get().getHandle());
+                return Result.ofPlanNode(
+                                new ProjectNode(
+                                                context.getIdAllocator().getNextId(),
+                                                new TableScanNode(
+                                                                tableScan.getId(),
+                                                                result.get().getHandle(),
+                                                                newScanOutputs,
+                                                                newScanAssignments,
+                                                                TupleDomain.all(),
+                                                                newStatistics,
+                                                                tableScan.isUpdateTarget(),
+                                                                tableScan.getUseConnectorNodePartitioning()),
+                                                newProjectionAssignments.build()));
         }
 
-        Optional<TablePartitioning> oldTablePartitioning = plannerContext.getMetadata().getTableProperties(context.getSession(), oldTableScan.getTable()).getTablePartitioning();
-        Optional<TablePartitioning> newTablePartitioning = plannerContext.getMetadata().getTableProperties(context.getSession(), newTable).getTablePartitioning();
-        verify(newTablePartitioning.equals(oldTablePartitioning), "Partitioning must not change after projection is pushed down");
-    }
+        // PushProjectionIntoTableScan might be executed after AddExchanges and
+        // DetermineTableScanNodePartitioning.
+        // In that case, table scan node partitioning (if present) was used to fragment
+        // plan with ExchangeNodes.
+        // Therefore table scan node partitioning should not change after AddExchanges
+        // is executed since it would
+        // make plan with ExchangeNodes invalid.
+        private void verifyTablePartitioning(
+                        Context context,
+                        TableScanNode oldTableScan,
+                        TableHandle newTable) {
+                if (oldTableScan.getUseConnectorNodePartitioning().isEmpty()) {
+                        return;
+                }
+
+                Optional<TablePartitioning> oldTablePartitioning = plannerContext.getMetadata()
+                                .getTableProperties(context.getSession(), oldTableScan.getTable())
+                                .getTablePartitioning();
+                Optional<TablePartitioning> newTablePartitioning = plannerContext.getMetadata()
+                                .getTableProperties(context.getSession(), newTable).getTablePartitioning();
+                verify(newTablePartitioning.equals(oldTablePartitioning),
+                                "Partitioning must not change after projection is pushed down");
+        }
 }

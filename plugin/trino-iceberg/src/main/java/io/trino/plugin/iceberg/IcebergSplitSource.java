@@ -114,8 +114,7 @@ import static org.apache.iceberg.FileContent.POSITION_DELETES;
 import static org.apache.iceberg.types.Conversions.fromByteBuffer;
 
 public class IcebergSplitSource
-        implements ConnectorSplitSource
-{
+        implements ConnectorSplitSource {
     private static final Logger log = Logger.get(IcebergSplitSource.class);
     private static final ConnectorSplitBatch EMPTY_BATCH = new ConnectorSplitBatch(ImmutableList.of(), false);
     private static final ConnectorSplitBatch NO_MORE_SPLITS_BATCH = new ConnectorSplitBatch(ImmutableList.of(), true);
@@ -184,8 +183,7 @@ public class IcebergSplitSource
             boolean recordScannedFiles,
             double minimumAssignedSplitWeight,
             CachingHostAddressProvider cachingHostAddressProvider,
-            ListeningExecutorService executor)
-    {
+            ListeningExecutorService executor) {
         this.fileSystemFactory = requireNonNull(fileSystemFactory, "fileSystemFactory is null");
         this.session = requireNonNull(session, "session is null");
         this.tableHandle = requireNonNull(tableHandle, "tableHandle is null");
@@ -202,9 +200,12 @@ public class IcebergSplitSource
         this.currentSpecId = icebergTable.spec().specId();
         this.minimumAssignedSplitWeight = minimumAssignedSplitWeight;
         this.projectedBaseColumns = tableHandle.getProjectedColumns().stream()
+                .filter(column -> !isMetadataColumnId(column.getId()))
+                .filter(column -> !FileListPageSource.isFileListColumnId(column.getId()))
                 .map(column -> column.getBaseColumnIdentity().getId())
                 .collect(toImmutableSet());
-        this.dataColumnPredicate = tableHandle.getEnforcedPredicate().filter((column, domain) -> !isMetadataColumnId(column.getId()));
+        this.dataColumnPredicate = tableHandle.getEnforcedPredicate()
+                .filter((column, domain) -> !isMetadataColumnId(column.getId()));
         this.pathDomain = getPathDomain(tableHandle.getEnforcedPredicate());
         checkArgument(
                 tableHandle.getUnenforcedPredicate().isAll() || tableHandle.getLimit().isEmpty(),
@@ -213,19 +214,19 @@ public class IcebergSplitSource
                 tableHandle.getUnenforcedPredicate());
         this.limit = tableHandle.getLimit();
         this.predicatedColumnIds = Stream.concat(
-                        tableHandle.getUnenforcedPredicate().getDomains().orElse(ImmutableMap.of()).keySet().stream(),
-                        dynamicFilter.getColumnsCovered().stream()
-                                .map(IcebergColumnHandle.class::cast))
+                tableHandle.getUnenforcedPredicate().getDomains().orElse(ImmutableMap.of()).keySet().stream(),
+                dynamicFilter.getColumnsCovered().stream()
+                        .map(IcebergColumnHandle.class::cast))
                 .map(IcebergColumnHandle::getId)
                 .collect(toImmutableSet());
         this.fileModifiedTimeDomain = getFileModifiedTimePathDomain(tableHandle.getEnforcedPredicate());
-        this.cachingHostAddressProvider = requireNonNull(cachingHostAddressProvider, "cachingHostAddressProvider is null");
+        this.cachingHostAddressProvider = requireNonNull(cachingHostAddressProvider,
+                "cachingHostAddressProvider is null");
         this.executor = requireNonNull(executor, "executor is null");
     }
 
     @Override
-    public CompletableFuture<ConnectorSplitBatch> getNextBatch(int maxSize)
-    {
+    public CompletableFuture<ConnectorSplitBatch> getNextBatch(int maxSize) {
         long timeLeft = dynamicFilteringWaitTimeoutMillis - dynamicFilterWaitStopwatch.elapsed(MILLISECONDS);
         if (dynamicFilter.isAwaitable() && timeLeft > 0) {
             return dynamicFilter.isBlocked()
@@ -238,7 +239,8 @@ public class IcebergSplitSource
             checkState(!closed, "already closed");
             checkState(currentBatchFuture == null || currentBatchFuture.isDone(), "previous batch future is not done");
 
-            // Avoids blocking the calling (scheduler) thread when producing splits, allowing other split sources to
+            // Avoids blocking the calling (scheduler) thread when producing splits,
+            // allowing other split sources to
             // start loading splits in parallel to each other
             nextBatchFuture = executor.submit(() -> getNextBatchInternal(maxSize));
             currentBatchFuture = nextBatchFuture;
@@ -249,15 +251,15 @@ public class IcebergSplitSource
         });
     }
 
-    private synchronized ConnectorSplitBatch getNextBatchInternal(int maxSize)
-    {
+    private synchronized ConnectorSplitBatch getNextBatchInternal(int maxSize) {
         if (fileScanIterable == null) {
             this.pushedDownDynamicFilterPredicate = dynamicFilter.getCurrentPredicate()
                     .transformKeys(IcebergColumnHandle.class::cast)
                     .filter((columnHandle, domain) -> isConvertableToIcebergExpression(domain));
 
             TupleDomain<IcebergColumnHandle> effectivePredicate = TupleDomain.intersect(
-                    ImmutableList.of(dataColumnPredicate, tableHandle.getUnenforcedPredicate(), pushedDownDynamicFilterPredicate));
+                    ImmutableList.of(dataColumnPredicate, tableHandle.getUnenforcedPredicate(),
+                            pushedDownDynamicFilterPredicate));
 
             if (effectivePredicate.isNone()) {
                 finish();
@@ -266,13 +268,15 @@ public class IcebergSplitSource
 
             Expression filterExpression = toIcebergExpression(effectivePredicate);
             Scan scan = (Scan) tableScan.filter(filterExpression);
-            // Use stats to populate fileStatisticsDomain if there are predicated columns. Otherwise, skip them.
+            // Use stats to populate fileStatisticsDomain if there are predicated columns.
+            // Otherwise, skip them.
             if (!predicatedColumnIds.isEmpty()) {
                 Schema schema = tableScan.schema();
                 scan = (Scan) scan.includeColumnStats(
                         predicatedColumnIds.stream()
                                 .map(schema::findColumnName)
-                                // Newly added column may not be found in current snapshot schema until new files are added
+                                // Newly added column may not be found in current snapshot schema until new
+                                // files are added
                                 .filter(Objects::nonNull)
                                 .collect(toImmutableList()));
             }
@@ -309,7 +313,8 @@ public class IcebergSplitSource
                 }
 
                 fileTasksIterator = prepareFileTasksIterator(fileScanTasks);
-                // In theory, .split() could produce empty iterator, so let's evaluate the outer loop condition again.
+                // In theory, .split() could produce empty iterator, so let's evaluate the outer
+                // loop condition again.
                 continue;
             }
             splits.add(toIcebergSplit(fileTasksIterator.next()));
@@ -320,16 +325,20 @@ public class IcebergSplitSource
         return new ConnectorSplitBatch(splits, isFinished());
     }
 
-    private synchronized Iterator<FileScanTaskWithDomain> prepareFileTasksIterator(List<FileScanTaskWithDomain> fileScanTasks)
-    {
+    private synchronized Iterator<FileScanTaskWithDomain> prepareFileTasksIterator(
+            List<FileScanTaskWithDomain> fileScanTasks) {
         ImmutableList.Builder<FileScanTaskWithDomain> scanTaskBuilder = ImmutableList.builder();
         for (FileScanTaskWithDomain fileScanTaskWithDomain : fileScanTasks) {
             FileScanTask wholeFileTask = fileScanTaskWithDomain.fileScanTask();
             if (recordScannedFiles) {
-                // Equality deletes can only be cleaned up if the whole table has been optimized.
-                // Equality and position deletes may apply to many files, however position deletes are always local to a partition
+                // Equality deletes can only be cleaned up if the whole table has been
+                // optimized.
+                // Equality and position deletes may apply to many files, however position
+                // deletes are always local to a partition
                 // https://github.com/apache/iceberg/blob/70c506ebad2dfc6d61b99c05efd59e884282bfa6/core/src/main/java/org/apache/iceberg/deletes/DeleteGranularity.java#L61
-                // OPTIMIZE supports only enforced predicates which select whole partitions, so if there is no path or fileModifiedTime predicate, then we can clean up position deletes
+                // OPTIMIZE supports only enforced predicates which select whole partitions, so
+                // if there is no path or fileModifiedTime predicate, then we can clean up
+                // position deletes
                 List<org.apache.iceberg.DeleteFile> fullyAppliedDeletes = wholeFileTask.deletes().stream()
                         .filter(deleteFile -> switch (deleteFile.content()) {
                             case POSITION_DELETES -> pathDomain.isAll() && fileModifiedTimeDomain.isAll();
@@ -346,18 +355,21 @@ public class IcebergSplitSource
                 outputRowsLowerBound = saturatedAdd(outputRowsLowerBound, wholeFileTask.file().recordCount());
             }
 
-            if (fileHasNoDeletions && noDataColumnsProjected(wholeFileTask)) {
+            if (tableHandle.isFileListOnly() || (fileHasNoDeletions && noDataColumnsProjected(wholeFileTask))) {
+                // In file_list_only mode, always produce one split per file (no sub-file
+                // splitting).
+                // Otherwise, skip splitting when there are no deletions and no data columns
+                // projected.
                 scanTaskBuilder.add(fileScanTaskWithDomain);
-            }
-            else {
+            } else {
                 scanTaskBuilder.addAll(fileScanTaskWithDomain.split(targetSplitSize));
             }
         }
         return scanTaskBuilder.build().iterator();
     }
 
-    private synchronized List<FileScanTaskWithDomain> processFileScanTask(TupleDomain<IcebergColumnHandle> dynamicFilterPredicate)
-    {
+    private synchronized List<FileScanTaskWithDomain> processFileScanTask(
+            TupleDomain<IcebergColumnHandle> dynamicFilterPredicate) {
         FileScanTask wholeFileTask = fileScanIterator.next();
         boolean fileHasNoDeletions = wholeFileTask.deletes().isEmpty();
         FileScanTaskWithDomain fileScanTaskWithDomain = createFileScanTaskWithDomain(wholeFileTask);
@@ -369,9 +381,12 @@ public class IcebergSplitSource
             return ImmutableList.of(fileScanTaskWithDomain);
         }
 
-        // Assess if the partition that wholeFileTask belongs to should be included for OPTIMIZE
-        // If file was partitioned under an old spec, OPTIMIZE may be able to merge it with another file under new partitioning spec
-        // We don't know which partition of new spec this file belongs to, so we include all files in OPTIMIZE
+        // Assess if the partition that wholeFileTask belongs to should be included for
+        // OPTIMIZE
+        // If file was partitioned under an old spec, OPTIMIZE may be able to merge it
+        // with another file under new partitioning spec
+        // We don't know which partition of new spec this file belongs to, so we include
+        // all files in OPTIMIZE
         if (currentSpecId != wholeFileTask.spec().specId()) {
             Stream<FileScanTaskWithDomain> allQueuedTasks = scannedFilesByPartition.values().stream()
                     .filter(Optional::isPresent)
@@ -379,18 +394,23 @@ public class IcebergSplitSource
             scannedFilesByPartition = null;
             return Stream.concat(allQueuedTasks, Stream.of(fileScanTaskWithDomain)).collect(toImmutableList());
         }
-        StructLikeWrapperWithFieldIdToIndex structLikeWrapperWithFieldIdToIndex = createStructLikeWrapper(wholeFileTask);
-        Optional<FileScanTaskWithDomain> alreadyQueuedFileTask = scannedFilesByPartition.get(structLikeWrapperWithFieldIdToIndex);
+        StructLikeWrapperWithFieldIdToIndex structLikeWrapperWithFieldIdToIndex = createStructLikeWrapper(
+                wholeFileTask);
+        Optional<FileScanTaskWithDomain> alreadyQueuedFileTask = scannedFilesByPartition
+                .get(structLikeWrapperWithFieldIdToIndex);
         if (alreadyQueuedFileTask != null) {
-            // Optional.empty() is a marker for partitions where we've seen enough files to avoid skipping them from OPTIMIZE
+            // Optional.empty() is a marker for partitions where we've seen enough files to
+            // avoid skipping them from OPTIMIZE
             if (alreadyQueuedFileTask.isEmpty()) {
                 return ImmutableList.of(fileScanTaskWithDomain);
             }
             scannedFilesByPartition.put(structLikeWrapperWithFieldIdToIndex, Optional.empty());
             return ImmutableList.of(alreadyQueuedFileTask.get(), fileScanTaskWithDomain);
         }
-        // If file has no deletions, and it's the only file seen so far for the partition
-        // then we skip it from splits generation unless we encounter another file in the same partition
+        // If file has no deletions, and it's the only file seen so far for the
+        // partition
+        // then we skip it from splits generation unless we encounter another file in
+        // the same partition
         if (fileHasNoDeletions) {
             scannedFilesByPartition.put(structLikeWrapperWithFieldIdToIndex, Optional.of(fileScanTaskWithDomain));
             return ImmutableList.of();
@@ -399,8 +419,8 @@ public class IcebergSplitSource
         return ImmutableList.of(fileScanTaskWithDomain);
     }
 
-    private synchronized boolean pruneFileScanTask(FileScanTaskWithDomain fileScanTaskWithDomain, boolean fileHasNoDeletions, TupleDomain<IcebergColumnHandle> dynamicFilterPredicate)
-    {
+    private synchronized boolean pruneFileScanTask(FileScanTaskWithDomain fileScanTaskWithDomain,
+            boolean fileHasNoDeletions, TupleDomain<IcebergColumnHandle> dynamicFilterPredicate) {
         FileScanTask fileScanTask = fileScanTaskWithDomain.fileScanTask();
         if (fileHasNoDeletions &&
                 maxScannedFileSizeInBytes.isPresent() &&
@@ -412,7 +432,8 @@ public class IcebergSplitSource
             return true;
         }
         if (!fileModifiedTimeDomain.isAll()) {
-            long fileModifiedTime = getModificationTime(fileScanTask.file().location(), fileSystemFactory.create(session.getIdentity(), fileIoProperties));
+            long fileModifiedTime = getModificationTime(fileScanTask.file().location(),
+                    fileSystemFactory.create(session.getIdentity(), fileIoProperties));
             if (!fileModifiedTimeDomain.includesNullableValue(packDateTimeWithZone(fileModifiedTime, UTC_KEY))) {
                 return true;
             }
@@ -425,7 +446,8 @@ public class IcebergSplitSource
                 .map(fieldId -> getColumnHandle(fileSchema.findField(fieldId), typeManager))
                 .collect(toImmutableSet());
 
-        Supplier<Map<ColumnHandle, NullableValue>> partitionValues = memoize(() -> getPartitionValues(identityPartitionColumns, partitionKeys));
+        Supplier<Map<ColumnHandle, NullableValue>> partitionValues = memoize(
+                () -> getPartitionValues(identityPartitionColumns, partitionKeys));
 
         if (!dynamicFilterPredicate.isAll() && !dynamicFilterPredicate.equals(pushedDownDynamicFilterPredicate)) {
             if (!partitionMatchesPredicate(
@@ -442,8 +464,7 @@ public class IcebergSplitSource
         return !partitionConstraintMatcher.matches(identityPartitionColumns, partitionValues);
     }
 
-    private boolean noDataColumnsProjected(FileScanTask fileScanTask)
-    {
+    private boolean noDataColumnsProjected(FileScanTask fileScanTask) {
         return fileScanTask.spec().fields().stream()
                 .filter(partitionField -> partitionField.transform().isIdentity())
                 .map(PartitionField::sourceId)
@@ -451,8 +472,7 @@ public class IcebergSplitSource
                 .containsAll(projectedBaseColumns);
     }
 
-    private synchronized void finish()
-    {
+    private synchronized void finish() {
         closeInternal(false);
         this.finished = true;
         this.fileScanIterable = CloseableIterable.empty();
@@ -461,14 +481,12 @@ public class IcebergSplitSource
     }
 
     @Override
-    public boolean isFinished()
-    {
+    public boolean isFinished() {
         return finished;
     }
 
     @Override
-    public Optional<List<Object>> getTableExecuteSplitsInfo()
-    {
+    public Optional<List<Object>> getTableExecuteSplitsInfo() {
         checkState(isFinished(), "Split source must be finished before TableExecuteSplitsInfo is read");
         if (!recordScannedFiles) {
             return Optional.empty();
@@ -489,13 +507,11 @@ public class IcebergSplitSource
     }
 
     @Override
-    public void close()
-    {
+    public void close() {
         closeInternal(true);
     }
 
-    private void closeInternal(boolean interruptIfRunning)
-    {
+    private void closeInternal(boolean interruptIfRunning) {
         synchronized (closer) {
             if (!closed) {
                 closed = true;
@@ -507,16 +523,14 @@ public class IcebergSplitSource
                 currentBatchFuture = null;
                 try {
                     closer.close();
-                }
-                catch (IOException e) {
+                } catch (IOException e) {
                     throw new UncheckedIOException(e);
                 }
             }
         }
     }
 
-    private FileScanTaskWithDomain createFileScanTaskWithDomain(FileScanTask wholeFileTask)
-    {
+    private FileScanTaskWithDomain createFileScanTaskWithDomain(FileScanTask wholeFileTask) {
         List<IcebergColumnHandle> predicatedColumns = wholeFileTask.schema().columns().stream()
                 .filter(column -> predicatedColumnIds.contains(column.fieldId()))
                 .map(column -> getColumnHandle(column, typeManager))
@@ -531,10 +545,9 @@ public class IcebergSplitSource
                         predicatedColumns));
     }
 
-    private record FileScanTaskWithDomain(FileScanTask fileScanTask, TupleDomain<IcebergColumnHandle> fileStatisticsDomain)
-    {
-        Iterator<FileScanTaskWithDomain> split(long targetSplitSize)
-        {
+    private record FileScanTaskWithDomain(FileScanTask fileScanTask,
+            TupleDomain<IcebergColumnHandle> fileStatisticsDomain) {
+        Iterator<FileScanTaskWithDomain> split(long targetSplitSize) {
             return Iterators.transform(
                     fileScanTask().split(targetSplitSize).iterator(),
                     task -> new FileScanTaskWithDomain(task, fileStatisticsDomain));
@@ -547,16 +560,14 @@ public class IcebergSplitSource
             @Nullable Map<Integer, ByteBuffer> lowerBounds,
             @Nullable Map<Integer, ByteBuffer> upperBounds,
             @Nullable Map<Integer, Long> nullValueCounts,
-            List<IcebergColumnHandle> predicatedColumns)
-    {
+            List<IcebergColumnHandle> predicatedColumns) {
         ImmutableMap.Builder<IcebergColumnHandle, Domain> domainBuilder = ImmutableMap.builder();
         for (IcebergColumnHandle column : predicatedColumns) {
             int fieldId = column.getId();
             boolean mayContainNulls;
             if (nullValueCounts == null) {
                 mayContainNulls = true;
-            }
-            else {
+            } else {
                 Long nullValueCount = nullValueCounts.get(fieldId);
                 mayContainNulls = nullValueCount == null || nullValueCount > 0;
             }
@@ -576,8 +587,7 @@ public class IcebergSplitSource
             IcebergColumnHandle columnHandle,
             @Nullable Object lowerBound,
             @Nullable Object upperBound,
-            boolean mayContainNulls)
-    {
+            boolean mayContainNulls) {
         io.trino.spi.type.Type type = columnHandle.getType();
         Type icebergType = toIcebergType(type, columnHandle.getColumnIdentity());
         if (lowerBound == null && upperBound == null) {
@@ -592,25 +602,22 @@ public class IcebergSplitSource
                     true,
                     convertIcebergValueToTrino(icebergType, upperBound),
                     true);
-        }
-        else if (upperBound != null) {
+        } else if (upperBound != null) {
             statisticsRange = Range.lessThanOrEqual(type, convertIcebergValueToTrino(icebergType, upperBound));
-        }
-        else {
+        } else {
             statisticsRange = Range.greaterThanOrEqual(type, convertIcebergValueToTrino(icebergType, lowerBound));
         }
         return Domain.create(ValueSet.ofRanges(statisticsRange), mayContainNulls);
     }
 
-    private static class PartitionConstraintMatcher
-    {
+    private static class PartitionConstraintMatcher {
         private final NonEvictableCache<Map<ColumnHandle, NullableValue>, Boolean> partitionConstraintResults;
         private final Optional<Predicate<Map<ColumnHandle, NullableValue>>> predicate;
         private final Optional<Set<ColumnHandle>> predicateColumns;
 
-        private PartitionConstraintMatcher(Constraint constraint)
-        {
-            // We use Constraint just to pass functional predicate here from DistributedExecutionPlanner
+        private PartitionConstraintMatcher(Constraint constraint) {
+            // We use Constraint just to pass functional predicate here from
+            // DistributedExecutionPlanner
             verify(constraint.getSummary().isAll());
             this.predicate = constraint.predicate();
             this.predicateColumns = constraint.getPredicateColumns();
@@ -619,12 +626,12 @@ public class IcebergSplitSource
 
         boolean matches(
                 Set<IcebergColumnHandle> identityPartitionColumns,
-                Supplier<Map<ColumnHandle, NullableValue>> partitionValuesSupplier)
-        {
+                Supplier<Map<ColumnHandle, NullableValue>> partitionValuesSupplier) {
             if (predicate.isEmpty()) {
                 return true;
             }
-            Set<ColumnHandle> predicatePartitionColumns = intersection(predicateColumns.orElseThrow(), identityPartitionColumns);
+            Set<ColumnHandle> predicatePartitionColumns = intersection(predicateColumns.orElseThrow(),
+                    identityPartitionColumns);
             if (predicatePartitionColumns.isEmpty()) {
                 return true;
             }
@@ -640,8 +647,7 @@ public class IcebergSplitSource
     static boolean partitionMatchesPredicate(
             Set<IcebergColumnHandle> identityPartitionColumns,
             Supplier<Map<ColumnHandle, NullableValue>> partitionValues,
-            TupleDomain<IcebergColumnHandle> dynamicFilterPredicate)
-    {
+            TupleDomain<IcebergColumnHandle> dynamicFilterPredicate) {
         if (dynamicFilterPredicate.isNone()) {
             return false;
         }
@@ -658,8 +664,7 @@ public class IcebergSplitSource
         return true;
     }
 
-    private IcebergSplit toIcebergSplit(FileScanTaskWithDomain taskWithDomain)
-    {
+    private IcebergSplit toIcebergSplit(FileScanTaskWithDomain taskWithDomain) {
         FileScanTask task = taskWithDomain.fileScanTask();
         return new IcebergSplit(
                 task.file().location(),
@@ -680,12 +685,12 @@ public class IcebergSplitSource
                 task.file().dataSequenceNumber());
     }
 
-    private double getSplitWeight(FileScanTask task)
-    {
+    private double getSplitWeight(FileScanTask task) {
         double dataWeight = (double) task.length() / tableScan.targetSplitSize();
         double weight = dataWeight;
         if (task.deletes().stream().anyMatch(deleteFile -> deleteFile.content() == POSITION_DELETES)) {
-            // Presence of each data position is looked up in a combined bitmap of deleted positions
+            // Presence of each data position is looked up in a combined bitmap of deleted
+            // positions
             weight += dataWeight;
         }
 
@@ -693,7 +698,8 @@ public class IcebergSplitSource
                 .filter(deleteFile -> deleteFile.content() == EQUALITY_DELETES)
                 .mapToLong(ContentFile::recordCount)
                 .sum();
-        // Every row is a separate equality predicate that must be applied to all data rows
+        // Every row is a separate equality predicate that must be applied to all data
+        // rows
         weight += equalityDeletes * dataWeight;
         return weight;
     }

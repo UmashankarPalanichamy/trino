@@ -177,8 +177,7 @@ import static java.util.Locale.ENGLISH;
 import static java.util.Objects.requireNonNull;
 
 public final class MetadataManager
-        implements Metadata
-{
+        implements Metadata {
     private static final Logger log = Logger.get(MetadataManager.class);
 
     @VisibleForTesting
@@ -206,8 +205,7 @@ public final class MetadataManager
             LanguageFunctionManager languageFunctionManager,
             TableFunctionRegistry tableFunctionRegistry,
             TypeManager typeManager,
-            QueryManager queryManager)
-    {
+            QueryManager queryManager) {
         this.accessControl = requireNonNull(accessControl, "accessControl is null");
         this.typeManager = requireNonNull(typeManager, "typeManager is null");
         functions = requireNonNull(globalFunctionCatalog, "globalFunctionCatalog is null");
@@ -222,20 +220,17 @@ public final class MetadataManager
     }
 
     @Override
-    public Set<ConnectorCapabilities> getConnectorCapabilities(Session session, CatalogHandle catalogHandle)
-    {
+    public Set<ConnectorCapabilities> getConnectorCapabilities(Session session, CatalogHandle catalogHandle) {
         return getCatalogMetadata(session, catalogHandle).getConnectorCapabilities();
     }
 
     @Override
-    public boolean catalogExists(Session session, String catalogName)
-    {
+    public boolean catalogExists(Session session, String catalogName) {
         return getOptionalCatalogMetadata(session, catalogName).isPresent();
     }
 
     @Override
-    public boolean schemaExists(Session session, CatalogSchemaName schema)
-    {
+    public boolean schemaExists(Session session, CatalogSchemaName schema) {
         Optional<CatalogMetadata> catalog = getOptionalCatalogMetadata(session, schema.getCatalogName());
         if (catalog.isEmpty()) {
             return false;
@@ -248,8 +243,7 @@ public final class MetadataManager
     }
 
     @Override
-    public List<String> listSchemaNames(Session session, String catalogName)
-    {
+    public List<String> listSchemaNames(Session session, String catalogName) {
         Optional<CatalogMetadata> catalog = getOptionalCatalogMetadata(session, catalogName);
 
         ImmutableSet.Builder<String> schemaNames = ImmutableSet.builder();
@@ -268,14 +262,13 @@ public final class MetadataManager
     }
 
     @Override
-    public Optional<TableHandle> getTableHandle(Session session, QualifiedObjectName table)
-    {
+    public Optional<TableHandle> getTableHandle(Session session, QualifiedObjectName table) {
         return getTableHandle(session, table, Optional.empty(), Optional.empty());
     }
 
     @Override
-    public Optional<TableHandle> getTableHandle(Session session, QualifiedObjectName table, Optional<TableVersion> startVersion, Optional<TableVersion> endVersion)
-    {
+    public Optional<TableHandle> getTableHandle(Session session, QualifiedObjectName table,
+            Optional<TableVersion> startVersion, Optional<TableVersion> endVersion) {
         requireNonNull(table, "table is null");
         if (cannotExist(table)) {
             return Optional.empty();
@@ -285,7 +278,8 @@ public final class MetadataManager
             Optional<ConnectorTableVersion> startTableVersion = toConnectorVersion(startVersion);
             Optional<ConnectorTableVersion> endTableVersion = toConnectorVersion(endVersion);
 
-            CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle(session, table, startTableVersion, endTableVersion);
+            CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle(session, table, startTableVersion,
+                    endTableVersion);
             ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
 
             ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
@@ -304,8 +298,8 @@ public final class MetadataManager
     }
 
     @Override
-    public Optional<TableExecuteHandle> getTableHandleForExecute(Session session, TableHandle tableHandle, String procedure, Map<String, Object> executeProperties)
-    {
+    public Optional<TableExecuteHandle> getTableHandleForExecute(Session session, TableHandle tableHandle,
+            String procedure, Map<String, Object> executeProperties) {
         requireNonNull(session, "session is null");
         requireNonNull(tableHandle, "tableHandle is null");
         requireNonNull(procedure, "procedure is null");
@@ -317,7 +311,8 @@ public final class MetadataManager
 
         Optional<ConnectorTableExecuteHandle> executeHandle = metadata.getTableHandleForExecute(
                 session.toConnectorSession(catalogHandle),
-                new InjectedConnectorAccessControl(accessControl, session.toSecurityContext(), catalogHandle.getCatalogName().toString()),
+                new InjectedConnectorAccessControl(accessControl, session.toSecurityContext(),
+                        catalogHandle.getCatalogName().toString()),
                 tableHandle.connectorHandle(),
                 procedure,
                 executeProperties,
@@ -330,23 +325,27 @@ public final class MetadataManager
     }
 
     @Override
-    public Optional<TableLayout> getLayoutForTableExecute(Session session, TableExecuteHandle tableExecuteHandle)
-    {
+    public Optional<TableLayout> getLayoutForTableExecute(Session session, TableExecuteHandle tableExecuteHandle) {
         CatalogHandle catalogHandle = tableExecuteHandle.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
 
-        return metadata.getLayoutForTableExecute(session.toConnectorSession(catalogHandle), tableExecuteHandle.connectorHandle())
-                .map(layout -> new TableLayout(catalogHandle, catalogMetadata.getTransactionHandleFor(catalogHandle), layout));
+        return metadata
+                .getLayoutForTableExecute(session.toConnectorSession(catalogHandle),
+                        tableExecuteHandle.connectorHandle())
+                .map(layout -> new TableLayout(catalogHandle, catalogMetadata.getTransactionHandleFor(catalogHandle),
+                        layout));
     }
 
     @Override
-    public BeginTableExecuteResult<TableExecuteHandle, TableHandle> beginTableExecute(Session session, TableExecuteHandle tableExecuteHandle, TableHandle sourceHandle)
-    {
+    public BeginTableExecuteResult<TableExecuteHandle, TableHandle> beginTableExecute(Session session,
+            TableExecuteHandle tableExecuteHandle, TableHandle sourceHandle) {
         CatalogHandle catalogHandle = tableExecuteHandle.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
-        BeginTableExecuteResult<ConnectorTableExecuteHandle, ConnectorTableHandle> connectorBeginResult = metadata.beginTableExecute(session.toConnectorSession(catalogHandle), tableExecuteHandle.connectorHandle(), sourceHandle.connectorHandle());
+        BeginTableExecuteResult<ConnectorTableExecuteHandle, ConnectorTableHandle> connectorBeginResult = metadata
+                .beginTableExecute(session.toConnectorSession(catalogHandle), tableExecuteHandle.connectorHandle(),
+                        sourceHandle.connectorHandle());
 
         return new BeginTableExecuteResult<>(
                 tableExecuteHandle.withConnectorHandle(connectorBeginResult.getTableExecuteHandle()),
@@ -354,24 +353,23 @@ public final class MetadataManager
     }
 
     @Override
-    public void finishTableExecute(Session session, TableExecuteHandle tableExecuteHandle, Collection<Slice> fragments, List<Object> tableExecuteState)
-    {
+    public void finishTableExecute(Session session, TableExecuteHandle tableExecuteHandle, Collection<Slice> fragments,
+            List<Object> tableExecuteState) {
         CatalogHandle catalogHandle = tableExecuteHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
-        metadata.finishTableExecute(session.toConnectorSession(catalogHandle), tableExecuteHandle.connectorHandle(), fragments, tableExecuteState);
+        metadata.finishTableExecute(session.toConnectorSession(catalogHandle), tableExecuteHandle.connectorHandle(),
+                fragments, tableExecuteState);
     }
 
     @Override
-    public void executeTableExecute(Session session, TableExecuteHandle tableExecuteHandle)
-    {
+    public void executeTableExecute(Session session, TableExecuteHandle tableExecuteHandle) {
         CatalogHandle catalogHandle = tableExecuteHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
         metadata.executeTableExecute(session.toConnectorSession(catalogHandle), tableExecuteHandle.connectorHandle());
     }
 
     @Override
-    public Optional<SystemTable> getSystemTable(Session session, QualifiedObjectName tableName)
-    {
+    public Optional<SystemTable> getSystemTable(Session session, QualifiedObjectName tableName) {
         requireNonNull(session, "session is null");
         requireNonNull(tableName, "tableName is null");
 
@@ -389,22 +387,24 @@ public final class MetadataManager
     }
 
     @Override
-    public TableProperties getTableProperties(Session session, TableHandle handle)
-    {
+    public TableProperties getTableProperties(Session session, TableHandle handle) {
         CatalogHandle catalogHandle = handle.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadata(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
         ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
 
-        return new TableProperties(catalogHandle, handle.transaction(), metadata.getTableProperties(connectorSession, handle.connectorHandle()));
+        return new TableProperties(catalogHandle, handle.transaction(),
+                metadata.getTableProperties(connectorSession, handle.connectorHandle()));
     }
 
     @Override
-    public TableHandle makeCompatiblePartitioning(Session session, TableHandle tableHandle, PartitioningHandle partitioningHandle)
-    {
-        checkArgument(partitioningHandle.getCatalogHandle().isPresent(), "Expect partitioning handle from connector, got system partitioning handle");
+    public TableHandle makeCompatiblePartitioning(Session session, TableHandle tableHandle,
+            PartitioningHandle partitioningHandle) {
+        checkArgument(partitioningHandle.getCatalogHandle().isPresent(),
+                "Expect partitioning handle from connector, got system partitioning handle");
         CatalogHandle catalogHandle = partitioningHandle.getCatalogHandle().get();
-        checkArgument(catalogHandle.equals(tableHandle.catalogHandle()), "ConnectorId of tableHandle and partitioningHandle does not match");
+        checkArgument(catalogHandle.equals(tableHandle.catalogHandle()),
+                "ConnectorId of tableHandle and partitioningHandle does not match");
         CatalogMetadata catalogMetadata = getCatalogMetadata(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
         ConnectorTransactionHandle transaction = catalogMetadata.getTransactionHandleFor(catalogHandle);
@@ -417,11 +417,12 @@ public final class MetadataManager
     }
 
     @Override
-    public Optional<PartitioningHandle> getCommonPartitioning(Session session, PartitioningHandle left, PartitioningHandle right)
-    {
+    public Optional<PartitioningHandle> getCommonPartitioning(Session session, PartitioningHandle left,
+            PartitioningHandle right) {
         Optional<CatalogHandle> leftCatalogHandle = left.getCatalogHandle();
         Optional<CatalogHandle> rightCatalogHandle = right.getCatalogHandle();
-        if (leftCatalogHandle.isEmpty() || rightCatalogHandle.isEmpty() || !leftCatalogHandle.equals(rightCatalogHandle)) {
+        if (leftCatalogHandle.isEmpty() || rightCatalogHandle.isEmpty()
+                || !leftCatalogHandle.equals(rightCatalogHandle)) {
             return Optional.empty();
         }
         if (!left.getTransactionHandle().equals(right.getTransactionHandle())) {
@@ -430,13 +431,14 @@ public final class MetadataManager
         CatalogHandle catalogHandle = leftCatalogHandle.get();
         CatalogMetadata catalogMetadata = getCatalogMetadata(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
-        Optional<ConnectorPartitioningHandle> commonHandle = metadata.getCommonPartitioningHandle(session.toConnectorSession(catalogHandle), left.getConnectorHandle(), right.getConnectorHandle());
-        return commonHandle.map(handle -> new PartitioningHandle(Optional.of(catalogHandle), left.getTransactionHandle(), handle));
+        Optional<ConnectorPartitioningHandle> commonHandle = metadata.getCommonPartitioningHandle(
+                session.toConnectorSession(catalogHandle), left.getConnectorHandle(), right.getConnectorHandle());
+        return commonHandle
+                .map(handle -> new PartitioningHandle(Optional.of(catalogHandle), left.getTransactionHandle(), handle));
     }
 
     @Override
-    public Optional<Object> getInfo(Session session, TableHandle handle)
-    {
+    public Optional<Object> getInfo(Session session, TableHandle handle) {
         CatalogHandle catalogHandle = handle.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
 
@@ -444,76 +446,75 @@ public final class MetadataManager
     }
 
     @Override
-    public CatalogSchemaTableName getTableName(Session session, TableHandle tableHandle)
-    {
+    public CatalogSchemaTableName getTableName(Session session, TableHandle tableHandle) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadata(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
-        SchemaTableName tableName = metadata.getTableName(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle());
+        SchemaTableName tableName = metadata.getTableName(session.toConnectorSession(catalogHandle),
+                tableHandle.connectorHandle());
 
         return new CatalogSchemaTableName(catalogMetadata.getCatalogName().toString(), tableName);
     }
 
     @Override
-    public TableSchema getTableSchema(Session session, TableHandle tableHandle)
-    {
+    public TableSchema getTableSchema(Session session, TableHandle tableHandle) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadata(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
-        ConnectorTableSchema tableSchema = metadata.getTableSchema(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle());
+        ConnectorTableSchema tableSchema = metadata.getTableSchema(session.toConnectorSession(catalogHandle),
+                tableHandle.connectorHandle());
 
         return new TableSchema(catalogMetadata.getCatalogName(), tableSchema);
     }
 
     @Override
-    public TableMetadata getTableMetadata(Session session, TableHandle tableHandle)
-    {
+    public TableMetadata getTableMetadata(Session session, TableHandle tableHandle) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadata(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
-        ConnectorTableMetadata tableMetadata = metadata.getTableMetadata(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle());
+        ConnectorTableMetadata tableMetadata = metadata.getTableMetadata(session.toConnectorSession(catalogHandle),
+                tableHandle.connectorHandle());
 
         return new TableMetadata(catalogMetadata.getCatalogName(), tableMetadata);
     }
 
     @Override
-    public TableStatistics getTableStatistics(Session session, TableHandle tableHandle)
-    {
+    public TableStatistics getTableStatistics(Session session, TableHandle tableHandle) {
         try {
             CatalogHandle catalogHandle = tableHandle.catalogHandle();
             ConnectorMetadata metadata = getMetadata(session, catalogHandle);
-            TableStatistics tableStatistics = metadata.getTableStatistics(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle());
+            TableStatistics tableStatistics = metadata.getTableStatistics(session.toConnectorSession(catalogHandle),
+                    tableHandle.connectorHandle());
             verifyNotNull(tableStatistics, "%s returned null tableStatistics for %s", metadata, tableHandle);
             return tableStatistics;
-        }
-        catch (RuntimeException e) {
+        } catch (RuntimeException e) {
             if (isQueryDone(session)) {
-                // getting statistics for finished query may result in many different execeptions being thrown.
-                // As we do not care about the result anyway mask it by returning empty statistics.
+                // getting statistics for finished query may result in many different
+                // execeptions being thrown.
+                // As we do not care about the result anyway mask it by returning empty
+                // statistics.
                 return TableStatistics.empty();
             }
             throw e;
         }
     }
 
-    private boolean isQueryDone(Session session)
-    {
+    private boolean isQueryDone(Session session) {
         boolean done;
         try {
             done = queryManager.getQueryState(session.getQueryId()).isDone();
-        }
-        catch (NoSuchElementException ex) {
+        } catch (NoSuchElementException ex) {
             done = true;
         }
         return done;
     }
 
     @Override
-    public Map<String, ColumnHandle> getColumnHandles(Session session, TableHandle tableHandle)
-    {
+    public Map<String, ColumnHandle> getColumnHandles(Session session, TableHandle tableHandle) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
-        Map<String, ColumnHandle> handles = metadata.getColumnHandles(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle());
+        Map<String, ColumnHandle> handles = metadata.getColumnHandles(session.toConnectorSession(catalogHandle),
+                tableHandle.connectorHandle());
 
         ImmutableMap.Builder<String, ColumnHandle> map = ImmutableMap.builder();
         for (Entry<String, ColumnHandle> mapEntry : handles.entrySet()) {
@@ -523,19 +524,18 @@ public final class MetadataManager
     }
 
     @Override
-    public ColumnMetadata getColumnMetadata(Session session, TableHandle tableHandle, ColumnHandle columnHandle)
-    {
+    public ColumnMetadata getColumnMetadata(Session session, TableHandle tableHandle, ColumnHandle columnHandle) {
         requireNonNull(tableHandle, "tableHandle is null");
         requireNonNull(columnHandle, "columnHandle is null");
 
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
-        return metadata.getColumnMetadata(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), columnHandle);
+        return metadata.getColumnMetadata(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(),
+                columnHandle);
     }
 
     @Override
-    public List<QualifiedObjectName> listTables(Session session, QualifiedTablePrefix prefix)
-    {
+    public List<QualifiedObjectName> listTables(Session session, QualifiedTablePrefix prefix) {
         requireNonNull(prefix, "prefix is null");
         if (cannotExist(prefix)) {
             return ImmutableList.of();
@@ -549,10 +549,10 @@ public final class MetadataManager
                     return ImmutableList.of(objectName.get());
                 }
                 // TODO we can probably return empty list here
-            }
-            catch (RuntimeException e) {
+            } catch (RuntimeException e) {
                 handleListingError(e, prefix);
-                // TODO This could be potentially improved to not return empty results https://github.com/trinodb/trino/issues/6551
+                // TODO This could be potentially improved to not return empty results
+                // https://github.com/trinodb/trino/issues/6551
                 return ImmutableList.of();
             }
         }
@@ -578,8 +578,7 @@ public final class MetadataManager
     }
 
     @Override
-    public Map<SchemaTableName, RelationType> getRelationTypes(Session session, QualifiedTablePrefix prefix)
-    {
+    public Map<SchemaTableName, RelationType> getRelationTypes(Session session, QualifiedTablePrefix prefix) {
         requireNonNull(prefix, "prefix is null");
         if (cannotExist(prefix)) {
             return ImmutableMap.of();
@@ -613,8 +612,7 @@ public final class MetadataManager
         return ImmutableMap.copyOf(relationTypes);
     }
 
-    private Optional<RelationType> getRelationTypeIfExists(Session session, QualifiedObjectName name)
-    {
+    private Optional<RelationType> getRelationTypeIfExists(Session session, QualifiedObjectName name) {
         if (isMaterializedView(session, name)) {
             return Optional.of(RelationType.MATERIALIZED_VIEW);
         }
@@ -622,14 +620,14 @@ public final class MetadataManager
             return Optional.of(RelationType.VIEW);
         }
 
-        // TODO: consider a better way to resolve relation names: https://github.com/trinodb/trino/issues/9400
+        // TODO: consider a better way to resolve relation names:
+        // https://github.com/trinodb/trino/issues/9400
         try {
             if (getRedirectionAwareTableHandle(session, name).tableHandle().isPresent()) {
                 return Optional.of(RelationType.TABLE);
             }
             return Optional.empty();
-        }
-        catch (TrinoException e) {
+        } catch (TrinoException e) {
             // ignore redirection errors for consistency with listing
             if (e.getErrorCode().equals(TABLE_REDIRECTION_ERROR.toErrorCode())) {
                 return Optional.of(RelationType.TABLE);
@@ -639,8 +637,8 @@ public final class MetadataManager
     }
 
     @Override
-    public List<TableColumnsMetadata> listTableColumns(Session session, QualifiedTablePrefix prefix, UnaryOperator<Set<SchemaTableName>> relationFilter)
-    {
+    public List<TableColumnsMetadata> listTableColumns(Session session, QualifiedTablePrefix prefix,
+            UnaryOperator<Set<SchemaTableName>> relationFilter) {
         requireNonNull(prefix, "prefix is null");
         if (cannotExist(prefix)) {
             return ImmutableList.of();
@@ -651,32 +649,39 @@ public final class MetadataManager
         Optional<String> relationName = prefix.getTableName();
 
         if (relationName.isPresent()) {
-            QualifiedObjectName objectName = new QualifiedObjectName(catalogName, schemaName.orElseThrow(), relationName.get());
+            QualifiedObjectName objectName = new QualifiedObjectName(catalogName, schemaName.orElseThrow(),
+                    relationName.get());
             SchemaTableName schemaTableName = objectName.asSchemaTableName();
 
             try {
                 return Optional.<RelationColumnsMetadata>empty()
                         .or(() -> getMaterializedViewInternal(session, objectName)
-                                .map(materializedView -> RelationColumnsMetadata.forMaterializedView(schemaTableName, materializedView.getColumns())))
+                                .map(materializedView -> RelationColumnsMetadata.forMaterializedView(schemaTableName,
+                                        materializedView.getColumns())))
                         .or(() -> getViewInternal(session, objectName)
                                 .map(view -> RelationColumnsMetadata.forView(schemaTableName, view.getColumns())))
                         .or(() -> {
-                            // TODO: redirects are handled inefficiently: we currently throw-away redirect info and redo it later
-                            RedirectionAwareTableHandle redirectionAware = getRedirectionAwareTableHandle(session, objectName);
+                            // TODO: redirects are handled inefficiently: we currently throw-away redirect
+                            // info and redo it later
+                            RedirectionAwareTableHandle redirectionAware = getRedirectionAwareTableHandle(session,
+                                    objectName);
                             if (redirectionAware.redirectedTableName().isPresent()) {
                                 return Optional.of(RelationColumnsMetadata.forRedirectedTable(schemaTableName));
                             }
                             if (redirectionAware.tableHandle().isPresent()) {
-                                return Optional.of(RelationColumnsMetadata.forTable(schemaTableName, getTableMetadata(session, redirectionAware.tableHandle().get()).columns()));
+                                return Optional.of(RelationColumnsMetadata.forTable(schemaTableName,
+                                        getTableMetadata(session, redirectionAware.tableHandle().get()).columns()));
                             }
                             // Not found
                             return Optional.empty();
                         })
-                        .filter(relationColumnsMetadata -> relationFilter.apply(ImmutableSet.of(relationColumnsMetadata.name())).contains(relationColumnsMetadata.name()))
-                        .map(relationColumnsMetadata -> ImmutableList.of(tableColumnsMetadata(catalogName, relationColumnsMetadata)))
+                        .filter(relationColumnsMetadata -> relationFilter
+                                .apply(ImmutableSet.of(relationColumnsMetadata.name()))
+                                .contains(relationColumnsMetadata.name()))
+                        .map(relationColumnsMetadata -> ImmutableList
+                                .of(tableColumnsMetadata(catalogName, relationColumnsMetadata)))
                         .orElse(ImmutableList.of());
-            }
-            catch (RuntimeException e) {
+            } catch (RuntimeException e) {
                 handleListingError(e, prefix);
                 // Empty in case of metadata error.
                 return ImmutableList.of();
@@ -695,9 +700,12 @@ public final class MetadataManager
                 ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
                 metadata.streamRelationColumns(connectorSession, schemaName, relationFilter)
                         .forEachRemaining(relationColumnsMetadata -> {
-                            if (!isExternalInformationSchema(catalogHandle, relationColumnsMetadata.name().getSchemaName())) {
-                                // putIfAbsent to resolve any potential conflicts between system tables and regular tables
-                                tableColumns.putIfAbsent(relationColumnsMetadata.name(), tableColumnsMetadata(catalogName, relationColumnsMetadata));
+                            if (!isExternalInformationSchema(catalogHandle,
+                                    relationColumnsMetadata.name().getSchemaName())) {
+                                // putIfAbsent to resolve any potential conflicts between system tables and
+                                // regular tables
+                                tableColumns.putIfAbsent(relationColumnsMetadata.name(),
+                                        tableColumnsMetadata(catalogName, relationColumnsMetadata));
                             }
                         });
             }
@@ -705,28 +713,27 @@ public final class MetadataManager
         return ImmutableList.copyOf(tableColumns.values());
     }
 
-    private static void handleListingError(RuntimeException e, QualifiedTablePrefix tablePrefix)
-    {
+    private static void handleListingError(RuntimeException e, QualifiedTablePrefix tablePrefix) {
         boolean silent = false;
         if (e instanceof TrinoException trinoException) {
             ErrorCode errorCode = trinoException.getErrorCode();
             silent = errorCode.equals(UNSUPPORTED_TABLE_TYPE.toErrorCode()) ||
-                    // e.g. table deleted concurrently
+            // e.g. table deleted concurrently
                     errorCode.equals(TABLE_NOT_FOUND.toErrorCode()) ||
                     errorCode.equals(NOT_FOUND.toErrorCode()) ||
-                    // e.g. Iceberg/Delta table being deleted concurrently resulting in failure to load metadata from filesystem
+                    // e.g. Iceberg/Delta table being deleted concurrently resulting in failure to
+                    // load metadata from filesystem
                     errorCode.getType() == EXTERNAL;
         }
         if (silent) {
             log.debug(e, "Failed to get metadata for table: %s", tablePrefix);
-        }
-        else {
+        } else {
             log.warn(e, "Failed to get metadata for table: %s", tablePrefix);
         }
     }
 
-    private TableColumnsMetadata tableColumnsMetadata(String catalogName, RelationColumnsMetadata relationColumnsMetadata)
-    {
+    private TableColumnsMetadata tableColumnsMetadata(String catalogName,
+            RelationColumnsMetadata relationColumnsMetadata) {
         SchemaTableName relationName = relationColumnsMetadata.name();
         Optional<List<ColumnMetadata>> columnsMetadata = Optional.<List<ColumnMetadata>>empty()
                 .or(() -> relationColumnsMetadata.materializedViewColumns()
@@ -735,14 +742,15 @@ public final class MetadataManager
                         .map(columns -> viewColumnMetadata(catalogName, relationName, columns)))
                 .or(relationColumnsMetadata::tableColumns)
                 .or(() -> {
-                    checkState(relationColumnsMetadata.redirected(), "Invalid RelationColumnsMetadata: %s", relationColumnsMetadata);
+                    checkState(relationColumnsMetadata.redirected(), "Invalid RelationColumnsMetadata: %s",
+                            relationColumnsMetadata);
                     return Optional.empty();
                 });
         return new TableColumnsMetadata(relationName, columnsMetadata);
     }
 
-    private List<ColumnMetadata> materializedViewColumnMetadata(String catalogName, SchemaTableName materializedViewName, List<ConnectorMaterializedViewDefinition.Column> columns)
-    {
+    private List<ColumnMetadata> materializedViewColumnMetadata(String catalogName,
+            SchemaTableName materializedViewName, List<ConnectorMaterializedViewDefinition.Column> columns) {
         ImmutableList.Builder<ColumnMetadata> columnMetadata = ImmutableList.builderWithExpectedSize(columns.size());
         for (ConnectorMaterializedViewDefinition.Column column : columns) {
             try {
@@ -751,17 +759,19 @@ public final class MetadataManager
                         .setType(typeManager.getType(column.getType()))
                         .setComment(column.getComment())
                         .build());
-            }
-            catch (TypeNotFoundException e) {
-                QualifiedObjectName name = new QualifiedObjectName(catalogName, materializedViewName.getSchemaName(), materializedViewName.getTableName());
-                throw new TrinoException(INVALID_VIEW, format("Unknown type '%s' for column '%s' in materialized view: %s", column.getType(), column.getName(), name));
+            } catch (TypeNotFoundException e) {
+                QualifiedObjectName name = new QualifiedObjectName(catalogName, materializedViewName.getSchemaName(),
+                        materializedViewName.getTableName());
+                throw new TrinoException(INVALID_VIEW,
+                        format("Unknown type '%s' for column '%s' in materialized view: %s", column.getType(),
+                                column.getName(), name));
             }
         }
         return columnMetadata.build();
     }
 
-    private List<ColumnMetadata> viewColumnMetadata(String catalogName, SchemaTableName viewName, List<ConnectorViewDefinition.ViewColumn> columns)
-    {
+    private List<ColumnMetadata> viewColumnMetadata(String catalogName, SchemaTableName viewName,
+            List<ConnectorViewDefinition.ViewColumn> columns) {
         ImmutableList.Builder<ColumnMetadata> columnMetadata = ImmutableList.builderWithExpectedSize(columns.size());
         for (ConnectorViewDefinition.ViewColumn column : columns) {
             try {
@@ -770,18 +780,19 @@ public final class MetadataManager
                         .setType(typeManager.getType(column.getType()))
                         .setComment(column.getComment())
                         .build());
-            }
-            catch (TypeNotFoundException e) {
-                QualifiedObjectName name = new QualifiedObjectName(catalogName, viewName.getSchemaName(), viewName.getTableName());
-                throw new TrinoException(INVALID_VIEW, format("Unknown type '%s' for column '%s' in view: %s", column.getType(), column.getName(), name));
+            } catch (TypeNotFoundException e) {
+                QualifiedObjectName name = new QualifiedObjectName(catalogName, viewName.getSchemaName(),
+                        viewName.getTableName());
+                throw new TrinoException(INVALID_VIEW, format("Unknown type '%s' for column '%s' in view: %s",
+                        column.getType(), column.getName(), name));
             }
         }
         return columnMetadata.build();
     }
 
     @Override
-    public List<RelationCommentMetadata> listRelationComments(Session session, String catalogName, Optional<String> schemaName, UnaryOperator<Set<SchemaTableName>> relationFilter)
-    {
+    public List<RelationCommentMetadata> listRelationComments(Session session, String catalogName,
+            Optional<String> schemaName, UnaryOperator<Set<SchemaTableName>> relationFilter) {
         if (cannotExist(new QualifiedTablePrefix(catalogName, schemaName, Optional.empty()))) {
             return ImmutableList.of();
         }
@@ -800,7 +811,8 @@ public final class MetadataManager
                 ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
                 ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
                 stream(metadata.streamRelationComments(connectorSession, schemaName, relationFilter))
-                        .filter(commentMetadata -> !isExternalInformationSchema(catalogHandle, commentMetadata.name().getSchemaName()))
+                        .filter(commentMetadata -> !isExternalInformationSchema(catalogHandle,
+                                commentMetadata.name().getSchemaName()))
                         .forEach(tableComments::add);
             }
         }
@@ -808,8 +820,8 @@ public final class MetadataManager
     }
 
     @Override
-    public void createSchema(Session session, CatalogSchemaName schema, Map<String, Object> properties, TrinoPrincipal principal)
-    {
+    public void createSchema(Session session, CatalogSchemaName schema, Map<String, Object> properties,
+            TrinoPrincipal principal) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, schema.getCatalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
@@ -820,8 +832,7 @@ public final class MetadataManager
     }
 
     @Override
-    public void dropSchema(Session session, CatalogSchemaName schema, boolean cascade)
-    {
+    public void dropSchema(Session session, CatalogSchemaName schema, boolean cascade) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, schema.getCatalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
@@ -832,46 +843,46 @@ public final class MetadataManager
     }
 
     @Override
-    public void renameSchema(Session session, CatalogSchemaName source, String target)
-    {
+    public void renameSchema(Session session, CatalogSchemaName source, String target) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, source.getCatalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
         metadata.renameSchema(session.toConnectorSession(catalogHandle), source.getSchemaName(), target);
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
-            systemSecurityMetadata.schemaRenamed(session, source, new CatalogSchemaName(source.getCatalogName(), target));
+            systemSecurityMetadata.schemaRenamed(session, source,
+                    new CatalogSchemaName(source.getCatalogName(), target));
         }
     }
 
     @Override
-    public void setSchemaAuthorization(Session session, CatalogSchemaName source, TrinoPrincipal principal)
-    {
+    public void setSchemaAuthorization(Session session, CatalogSchemaName source, TrinoPrincipal principal) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, source.getCatalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
             systemSecurityMetadata.setSchemaOwner(session, source, principal);
-        }
-        else {
-            metadata.setSchemaAuthorization(session.toConnectorSession(catalogHandle), source.getSchemaName(), principal);
+        } else {
+            metadata.setSchemaAuthorization(session.toConnectorSession(catalogHandle), source.getSchemaName(),
+                    principal);
         }
     }
 
     @Override
-    public void createTable(Session session, String catalogName, ConnectorTableMetadata tableMetadata, SaveMode saveMode)
-    {
+    public void createTable(Session session, String catalogName, ConnectorTableMetadata tableMetadata,
+            SaveMode saveMode) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogName);
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
         metadata.createTable(session.toConnectorSession(catalogHandle), tableMetadata, saveMode);
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
-            systemSecurityMetadata.tableCreated(session, new CatalogSchemaTableName(catalogName, tableMetadata.getTable()));
+            systemSecurityMetadata.tableCreated(session,
+                    new CatalogSchemaTableName(catalogName, tableMetadata.getTable()));
         }
     }
 
     @Override
-    public void renameTable(Session session, TableHandle tableHandle, CatalogSchemaTableName sourceTableName, QualifiedObjectName newTableName)
-    {
+    public void renameTable(Session session, TableHandle tableHandle, CatalogSchemaTableName sourceTableName,
+            QualifiedObjectName newTableName) {
         String catalogName = newTableName.catalogName();
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogName);
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
@@ -879,31 +890,30 @@ public final class MetadataManager
             throw new TrinoException(SYNTAX_ERROR, "Cannot rename tables across catalogs");
         }
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
-        metadata.renameTable(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), newTableName.asSchemaTableName());
+        metadata.renameTable(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(),
+                newTableName.asSchemaTableName());
         if (catalogMetadata.getSecurityManagement() != CONNECTOR) {
             systemSecurityMetadata.tableRenamed(session, sourceTableName, newTableName.asCatalogSchemaTableName());
         }
     }
 
     @Override
-    public void setTableProperties(Session session, TableHandle tableHandle, Map<String, Optional<Object>> properties)
-    {
+    public void setTableProperties(Session session, TableHandle tableHandle, Map<String, Optional<Object>> properties) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadataForWrite(session, catalogHandle);
-        metadata.setTableProperties(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), properties);
+        metadata.setTableProperties(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(),
+                properties);
     }
 
     @Override
-    public void setTableComment(Session session, TableHandle tableHandle, Optional<String> comment)
-    {
+    public void setTableComment(Session session, TableHandle tableHandle, Optional<String> comment) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadataForWrite(session, catalogHandle);
         metadata.setTableComment(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), comment);
     }
 
     @Override
-    public void setViewComment(Session session, QualifiedObjectName viewName, Optional<String> comment)
-    {
+    public void setViewComment(Session session, QualifiedObjectName viewName, Optional<String> comment) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, viewName.catalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
@@ -911,29 +921,33 @@ public final class MetadataManager
     }
 
     @Override
-    public void setViewColumnComment(Session session, QualifiedObjectName viewName, String columnName, Optional<String> comment)
-    {
+    public void setViewColumnComment(Session session, QualifiedObjectName viewName, String columnName,
+            Optional<String> comment) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, viewName.catalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
-        metadata.setViewColumnComment(session.toConnectorSession(catalogHandle), viewName.asSchemaTableName(), columnName, comment);
+        metadata.setViewColumnComment(session.toConnectorSession(catalogHandle), viewName.asSchemaTableName(),
+                columnName, comment);
     }
 
     @Override
-    public void setColumnComment(Session session, TableHandle tableHandle, ColumnHandle column, Optional<String> comment)
-    {
+    public void setColumnComment(Session session, TableHandle tableHandle, ColumnHandle column,
+            Optional<String> comment) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadataForWrite(session, catalogHandle);
-        metadata.setColumnComment(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), column, comment);
+        metadata.setColumnComment(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), column,
+                comment);
     }
 
     @Override
-    public void renameColumn(Session session, TableHandle tableHandle, CatalogSchemaTableName table, ColumnHandle source, String target)
-    {
+    public void renameColumn(Session session, TableHandle tableHandle, CatalogSchemaTableName table,
+            ColumnHandle source, String target) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
-        CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogHandle.getCatalogName().toString());
+        CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session,
+                catalogHandle.getCatalogName().toString());
         ConnectorMetadata metadata = getMetadataForWrite(session, catalogHandle);
-        metadata.renameColumn(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), source, target.toLowerCase(ENGLISH));
+        metadata.renameColumn(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), source,
+                target.toLowerCase(ENGLISH));
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
             ColumnMetadata columnMetadata = getColumnMetadata(session, tableHandle, source);
             systemSecurityMetadata.columnRenamed(session, table, columnMetadata.getName(), target);
@@ -941,18 +955,19 @@ public final class MetadataManager
     }
 
     @Override
-    public void renameField(Session session, TableHandle tableHandle, List<String> fieldPath, String target)
-    {
+    public void renameField(Session session, TableHandle tableHandle, List<String> fieldPath, String target) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadataForWrite(session, catalogHandle);
-        metadata.renameField(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), fieldPath, target.toLowerCase(ENGLISH));
+        metadata.renameField(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), fieldPath,
+                target.toLowerCase(ENGLISH));
     }
 
     @Override
-    public void addColumn(Session session, TableHandle tableHandle, CatalogSchemaTableName table, ColumnMetadata column)
-    {
+    public void addColumn(Session session, TableHandle tableHandle, CatalogSchemaTableName table,
+            ColumnMetadata column) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
-        CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogHandle.getCatalogName().toString());
+        CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session,
+                catalogHandle.getCatalogName().toString());
         ConnectorMetadata metadata = getMetadataForWrite(session, catalogHandle);
         metadata.addColumn(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), column);
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
@@ -961,18 +976,20 @@ public final class MetadataManager
     }
 
     @Override
-    public void addField(Session session, TableHandle tableHandle, List<String> parentPath, String fieldName, Type type, boolean ignoreExisting)
-    {
+    public void addField(Session session, TableHandle tableHandle, List<String> parentPath, String fieldName, Type type,
+            boolean ignoreExisting) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadataForWrite(session, catalogHandle);
-        metadata.addField(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), parentPath, fieldName, type, ignoreExisting);
+        metadata.addField(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), parentPath,
+                fieldName, type, ignoreExisting);
     }
 
     @Override
-    public void dropColumn(Session session, TableHandle tableHandle, CatalogSchemaTableName table, ColumnHandle column)
-    {
+    public void dropColumn(Session session, TableHandle tableHandle, CatalogSchemaTableName table,
+            ColumnHandle column) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
-        CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogHandle.getCatalogName().toString());
+        CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session,
+                catalogHandle.getCatalogName().toString());
         ConnectorMetadata metadata = getMetadataForWrite(session, catalogHandle);
         metadata.dropColumn(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), column);
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
@@ -982,18 +999,17 @@ public final class MetadataManager
     }
 
     @Override
-    public void dropField(Session session, TableHandle tableHandle, ColumnHandle column, List<String> fieldPath)
-    {
+    public void dropField(Session session, TableHandle tableHandle, ColumnHandle column, List<String> fieldPath) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadataForWrite(session, catalogHandle);
         metadata.dropField(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), column, fieldPath);
     }
 
     @Override
-    public void setColumnType(Session session, TableHandle tableHandle, ColumnHandle column, Type type)
-    {
+    public void setColumnType(Session session, TableHandle tableHandle, ColumnHandle column, Type type) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
-        CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogHandle.getCatalogName().toString());
+        CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session,
+                catalogHandle.getCatalogName().toString());
         ConnectorMetadata metadata = getMetadataForWrite(session, catalogHandle);
         ColumnMetadata columnMetadata = getColumnMetadata(session, tableHandle, column);
         metadata.setColumnType(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), column, type);
@@ -1008,22 +1024,22 @@ public final class MetadataManager
     }
 
     @Override
-    public void setFieldType(Session session, TableHandle tableHandle, List<String> fieldPath, Type type)
-    {
+    public void setFieldType(Session session, TableHandle tableHandle, List<String> fieldPath, Type type) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadataForWrite(session, catalogHandle);
-        metadata.setFieldType(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), fieldPath, type);
+        metadata.setFieldType(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), fieldPath,
+                type);
     }
 
     @Override
-    public void dropNotNullConstraint(Session session, TableHandle tableHandle, ColumnHandle column)
-    {
+    public void dropNotNullConstraint(Session session, TableHandle tableHandle, ColumnHandle column) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadataForWrite(session, catalogHandle);
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogHandle);
         ColumnMetadata columnMetadata = getColumnMetadata(session, tableHandle, column);
 
-        metadata.dropNotNullConstraint(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), column);
+        metadata.dropNotNullConstraint(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(),
+                column);
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
             systemSecurityMetadata.columnNotNullConstraintDropped(
                     session,
@@ -1033,21 +1049,19 @@ public final class MetadataManager
     }
 
     @Override
-    public void setTableAuthorization(Session session, CatalogSchemaTableName table, TrinoPrincipal principal)
-    {
+    public void setTableAuthorization(Session session, CatalogSchemaTableName table, TrinoPrincipal principal) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, table.getCatalogName());
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
             systemSecurityMetadata.setTableOwner(session, table, principal);
-        }
-        else {
-            metadata.setTableAuthorization(session.toConnectorSession(catalogMetadata.getCatalogHandle()), table.getSchemaTableName(), principal);
+        } else {
+            metadata.setTableAuthorization(session.toConnectorSession(catalogMetadata.getCatalogHandle()),
+                    table.getSchemaTableName(), principal);
         }
     }
 
     @Override
-    public void dropTable(Session session, TableHandle tableHandle, CatalogSchemaTableName tableName)
-    {
+    public void dropTable(Session session, TableHandle tableHandle, CatalogSchemaTableName tableName) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
@@ -1058,66 +1072,69 @@ public final class MetadataManager
     }
 
     @Override
-    public void truncateTable(Session session, TableHandle tableHandle)
-    {
+    public void truncateTable(Session session, TableHandle tableHandle) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadataForWrite(session, catalogHandle);
         metadata.truncateTable(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle());
     }
 
     @Override
-    public Optional<TableLayout> getInsertLayout(Session session, TableHandle table)
-    {
+    public Optional<TableLayout> getInsertLayout(Session session, TableHandle table) {
         CatalogHandle catalogHandle = table.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
 
         return metadata.getInsertLayout(session.toConnectorSession(catalogHandle), table.connectorHandle())
-                .map(layout -> new TableLayout(catalogHandle, catalogMetadata.getTransactionHandleFor(catalogHandle), layout));
+                .map(layout -> new TableLayout(catalogHandle, catalogMetadata.getTransactionHandleFor(catalogHandle),
+                        layout));
     }
 
     @Override
-    public TableStatisticsMetadata getStatisticsCollectionMetadataForWrite(Session session, CatalogHandle catalogHandle, ConnectorTableMetadata tableMetadata)
-    {
+    public TableStatisticsMetadata getStatisticsCollectionMetadataForWrite(Session session, CatalogHandle catalogHandle,
+            ConnectorTableMetadata tableMetadata) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
-        return metadata.getStatisticsCollectionMetadataForWrite(session.toConnectorSession(catalogHandle), tableMetadata);
+        return metadata.getStatisticsCollectionMetadataForWrite(session.toConnectorSession(catalogHandle),
+                tableMetadata);
     }
 
     @Override
-    public AnalyzeMetadata getStatisticsCollectionMetadata(Session session, TableHandle tableHandle, Map<String, Object> analyzeProperties)
-    {
+    public AnalyzeMetadata getStatisticsCollectionMetadata(Session session, TableHandle tableHandle,
+            Map<String, Object> analyzeProperties) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
 
-        ConnectorAnalyzeMetadata analyze = metadata.getStatisticsCollectionMetadata(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), analyzeProperties);
-        return new AnalyzeMetadata(analyze.getStatisticsMetadata(), new TableHandle(catalogHandle, analyze.getTableHandle(), tableHandle.transaction()));
+        ConnectorAnalyzeMetadata analyze = metadata.getStatisticsCollectionMetadata(
+                session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), analyzeProperties);
+        return new AnalyzeMetadata(analyze.getStatisticsMetadata(),
+                new TableHandle(catalogHandle, analyze.getTableHandle(), tableHandle.transaction()));
     }
 
     @Override
-    public AnalyzeTableHandle beginStatisticsCollection(Session session, TableHandle tableHandle)
-    {
+    public AnalyzeTableHandle beginStatisticsCollection(Session session, TableHandle tableHandle) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
 
         ConnectorTransactionHandle transactionHandle = catalogMetadata.getTransactionHandleFor(catalogHandle);
-        ConnectorTableHandle connectorTableHandle = metadata.beginStatisticsCollection(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle());
+        ConnectorTableHandle connectorTableHandle = metadata
+                .beginStatisticsCollection(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle());
         return new AnalyzeTableHandle(catalogHandle, transactionHandle, connectorTableHandle);
     }
 
     @Override
-    public void finishStatisticsCollection(Session session, AnalyzeTableHandle tableHandle, Collection<ComputedStatistics> computedStatistics)
-    {
+    public void finishStatisticsCollection(Session session, AnalyzeTableHandle tableHandle,
+            Collection<ComputedStatistics> computedStatistics) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogHandle);
-        catalogMetadata.getMetadata(session).finishStatisticsCollection(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), computedStatistics);
+        catalogMetadata.getMetadata(session).finishStatisticsCollection(session.toConnectorSession(catalogHandle),
+                tableHandle.connectorHandle(), computedStatistics);
     }
 
     @Override
-    public Optional<TableLayout> getNewTableLayout(Session session, String catalogName, ConnectorTableMetadata tableMetadata)
-    {
+    public Optional<TableLayout> getNewTableLayout(Session session, String catalogName,
+            ConnectorTableMetadata tableMetadata) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogName);
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
@@ -1129,28 +1146,28 @@ public final class MetadataManager
     }
 
     @Override
-    public Optional<Type> getSupportedType(Session session, CatalogHandle catalogHandle, Map<String, Object> tableProperties, Type type)
-    {
+    public Optional<Type> getSupportedType(Session session, CatalogHandle catalogHandle,
+            Map<String, Object> tableProperties, Type type) {
         CatalogMetadata catalogMetadata = getCatalogMetadata(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
         return metadata.getSupportedType(session.toConnectorSession(catalogHandle), tableProperties, type)
                 .map(newType -> {
                     if (!typeCoercion.isCompatible(newType, type)) {
-                        throw new TrinoException(FUNCTION_IMPLEMENTATION_ERROR, format("Type '%s' is not compatible with the supplied type '%s' in getSupportedType", type, newType));
+                        throw new TrinoException(FUNCTION_IMPLEMENTATION_ERROR,
+                                format("Type '%s' is not compatible with the supplied type '%s' in getSupportedType",
+                                        type, newType));
                     }
                     return newType;
                 });
     }
 
     @Override
-    public void beginQuery(Session session)
-    {
+    public void beginQuery(Session session) {
         languageFunctionManager.registerQuery(session);
     }
 
     @Override
-    public void cleanupQuery(Session session)
-    {
+    public void cleanupQuery(Session session) {
         QueryCatalogs queryCatalogs = catalogsByQueryId.remove(session.getQueryId());
         if (queryCatalogs != null) {
             queryCatalogs.finish();
@@ -1159,89 +1176,92 @@ public final class MetadataManager
     }
 
     @Override
-    public OutputTableHandle beginCreateTable(Session session, String catalogName, ConnectorTableMetadata tableMetadata, Optional<TableLayout> layout, boolean replace)
-    {
+    public OutputTableHandle beginCreateTable(Session session, String catalogName, ConnectorTableMetadata tableMetadata,
+            Optional<TableLayout> layout, boolean replace) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogName);
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
 
         ConnectorTransactionHandle transactionHandle = catalogMetadata.getTransactionHandleFor(catalogHandle);
         ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
-        ConnectorOutputTableHandle handle = metadata.beginCreateTable(connectorSession, tableMetadata, layout.map(TableLayout::getLayout), getRetryPolicy(session).getRetryMode(), replace);
+        ConnectorOutputTableHandle handle = metadata.beginCreateTable(connectorSession, tableMetadata,
+                layout.map(TableLayout::getLayout), getRetryPolicy(session).getRetryMode(), replace);
         return new OutputTableHandle(catalogHandle, tableMetadata.getTable(), transactionHandle, handle);
     }
 
     @Override
-    public Optional<ConnectorOutputMetadata> finishCreateTable(Session session, OutputTableHandle tableHandle, Collection<Slice> fragments, Collection<ComputedStatistics> computedStatistics)
-    {
+    public Optional<ConnectorOutputMetadata> finishCreateTable(Session session, OutputTableHandle tableHandle,
+            Collection<Slice> fragments, Collection<ComputedStatistics> computedStatistics) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadata(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
 
-        Optional<ConnectorOutputMetadata> output = metadata.finishCreateTable(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), fragments, computedStatistics);
+        Optional<ConnectorOutputMetadata> output = metadata.finishCreateTable(session.toConnectorSession(catalogHandle),
+                tableHandle.connectorHandle(), fragments, computedStatistics);
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
-            systemSecurityMetadata.tableCreated(session, new CatalogSchemaTableName(catalogHandle.getCatalogName().toString(), tableHandle.tableName()));
+            systemSecurityMetadata.tableCreated(session,
+                    new CatalogSchemaTableName(catalogHandle.getCatalogName().toString(), tableHandle.tableName()));
         }
         return output;
     }
 
     @Override
-    public InsertTableHandle beginInsert(Session session, TableHandle tableHandle, List<ColumnHandle> columns)
-    {
+    public InsertTableHandle beginInsert(Session session, TableHandle tableHandle, List<ColumnHandle> columns) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
         ConnectorTransactionHandle transactionHandle = catalogMetadata.getTransactionHandleFor(catalogHandle);
-        ConnectorInsertTableHandle handle = metadata.beginInsert(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), columns, getRetryPolicy(session).getRetryMode());
+        ConnectorInsertTableHandle handle = metadata.beginInsert(session.toConnectorSession(catalogHandle),
+                tableHandle.connectorHandle(), columns, getRetryPolicy(session).getRetryMode());
         return new InsertTableHandle(tableHandle.catalogHandle(), transactionHandle, handle);
     }
 
     @Override
-    public boolean supportsMissingColumnsOnInsert(Session session, TableHandle tableHandle)
-    {
+    public boolean supportsMissingColumnsOnInsert(Session session, TableHandle tableHandle) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadata(session, catalogHandle);
         return catalogMetadata.getMetadata(session).supportsMissingColumnsOnInsert();
     }
 
     @Override
-    public Optional<ConnectorOutputMetadata> finishInsert(Session session, InsertTableHandle tableHandle, List<TableHandle> sourceTableHandles, Collection<Slice> fragments, Collection<ComputedStatistics> computedStatistics)
-    {
+    public Optional<ConnectorOutputMetadata> finishInsert(Session session, InsertTableHandle tableHandle,
+            List<TableHandle> sourceTableHandles, Collection<Slice> fragments,
+            Collection<ComputedStatistics> computedStatistics) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
         List<ConnectorTableHandle> sourceConnectorHandles = sourceTableHandles.stream()
                 .filter(handle -> handle.catalogHandle().equals(catalogHandle))
                 .map(TableHandle::connectorHandle)
                 .collect(toImmutableList());
-        return metadata.finishInsert(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), sourceConnectorHandles, fragments, computedStatistics);
+        return metadata.finishInsert(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(),
+                sourceConnectorHandles, fragments, computedStatistics);
     }
 
     @Override
-    public boolean delegateMaterializedViewRefreshToConnector(Session session, QualifiedObjectName viewName)
-    {
+    public boolean delegateMaterializedViewRefreshToConnector(Session session, QualifiedObjectName viewName) {
         CatalogMetadata catalogMetadata = getRequiredCatalogMetadata(session, viewName.catalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
-        return metadata.delegateMaterializedViewRefreshToConnector(session.toConnectorSession(catalogHandle), viewName.asSchemaTableName());
+        return metadata.delegateMaterializedViewRefreshToConnector(session.toConnectorSession(catalogHandle),
+                viewName.asSchemaTableName());
     }
 
     @Override
-    public ListenableFuture<Void> refreshMaterializedView(Session session, QualifiedObjectName viewName)
-    {
+    public ListenableFuture<Void> refreshMaterializedView(Session session, QualifiedObjectName viewName) {
         CatalogMetadata catalogMetadata = getRequiredCatalogMetadata(session, viewName.catalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
-        return asVoid(toListenableFuture(metadata.refreshMaterializedView(session.toConnectorSession(catalogHandle), viewName.asSchemaTableName())));
+        return asVoid(toListenableFuture(metadata.refreshMaterializedView(session.toConnectorSession(catalogHandle),
+                viewName.asSchemaTableName())));
     }
 
-    private static <T> ListenableFuture<Void> asVoid(ListenableFuture<T> future)
-    {
+    private static <T> ListenableFuture<Void> asVoid(ListenableFuture<T> future) {
         return Futures.transform(future, v -> null, directExecutor());
     }
 
     @Override
-    public InsertTableHandle beginRefreshMaterializedView(Session session, TableHandle tableHandle, List<TableHandle> sourceTableHandles, RefreshType refreshType)
-    {
+    public InsertTableHandle beginRefreshMaterializedView(Session session, TableHandle tableHandle,
+            List<TableHandle> sourceTableHandles, RefreshType refreshType) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
@@ -1251,7 +1271,9 @@ public final class MetadataManager
                 .map(TableHandle::connectorHandle)
                 .collect(Collectors.toList());
 
-        ConnectorInsertTableHandle handle = metadata.beginRefreshMaterializedView(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), sourceConnectorHandles, getRetryPolicy(session).getRetryMode(), refreshType);
+        ConnectorInsertTableHandle handle = metadata.beginRefreshMaterializedView(
+                session.toConnectorSession(catalogHandle), tableHandle.connectorHandle(), sourceConnectorHandles,
+                getRetryPolicy(session).getRetryMode(), refreshType);
 
         return new InsertTableHandle(tableHandle.catalogHandle(), transactionHandle, handle);
     }
@@ -1264,8 +1286,7 @@ public final class MetadataManager
             Collection<Slice> fragments,
             Collection<ComputedStatistics> computedStatistics,
             List<TableHandle> sourceTableHandles,
-            List<String> sourceTableFunctions)
-    {
+            List<String> sourceTableFunctions) {
         CatalogHandle catalogHandle = insertHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
 
@@ -1283,28 +1304,28 @@ public final class MetadataManager
     }
 
     @Override
-    public ColumnHandle getMergeRowIdColumnHandle(Session session, TableHandle tableHandle)
-    {
+    public ColumnHandle getMergeRowIdColumnHandle(Session session, TableHandle tableHandle) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
-        return metadata.getMergeRowIdColumnHandle(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle());
+        return metadata.getMergeRowIdColumnHandle(session.toConnectorSession(catalogHandle),
+                tableHandle.connectorHandle());
     }
 
     @Override
-    public Optional<PartitioningHandle> getUpdateLayout(Session session, TableHandle tableHandle)
-    {
+    public Optional<PartitioningHandle> getUpdateLayout(Session session, TableHandle tableHandle) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
         ConnectorTransactionHandle transactionHandle = catalogMetadata.getTransactionHandleFor(catalogHandle);
 
         return metadata.getUpdateLayout(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle())
-                .map(partitioning -> new PartitioningHandle(Optional.of(catalogHandle), Optional.of(transactionHandle), partitioning));
+                .map(partitioning -> new PartitioningHandle(Optional.of(catalogHandle), Optional.of(transactionHandle),
+                        partitioning));
     }
 
     @Override
-    public Optional<TableHandle> applyUpdate(Session session, TableHandle table, Map<ColumnHandle, Constant> assignments)
-    {
+    public Optional<TableHandle> applyUpdate(Session session, TableHandle table,
+            Map<ColumnHandle, Constant> assignments) {
         CatalogHandle catalogHandle = table.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
 
@@ -1314,8 +1335,7 @@ public final class MetadataManager
     }
 
     @Override
-    public OptionalLong executeUpdate(Session session, TableHandle table)
-    {
+    public OptionalLong executeUpdate(Session session, TableHandle table) {
         CatalogHandle catalogHandle = table.catalogHandle();
         ConnectorMetadata metadata = getMetadataForWrite(session, catalogHandle);
         ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
@@ -1324,8 +1344,7 @@ public final class MetadataManager
     }
 
     @Override
-    public Optional<TableHandle> applyDelete(Session session, TableHandle table)
-    {
+    public Optional<TableHandle> applyDelete(Session session, TableHandle table) {
         CatalogHandle catalogHandle = table.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
 
@@ -1335,8 +1354,7 @@ public final class MetadataManager
     }
 
     @Override
-    public OptionalLong executeDelete(Session session, TableHandle table)
-    {
+    public OptionalLong executeDelete(Session session, TableHandle table) {
         CatalogHandle catalogHandle = table.catalogHandle();
         ConnectorMetadata metadata = getMetadataForWrite(session, catalogHandle);
         ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
@@ -1345,16 +1363,15 @@ public final class MetadataManager
     }
 
     @Override
-    public RowChangeParadigm getRowChangeParadigm(Session session, TableHandle tableHandle)
-    {
+    public RowChangeParadigm getRowChangeParadigm(Session session, TableHandle tableHandle) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
         return metadata.getRowChangeParadigm(session.toConnectorSession(catalogHandle), tableHandle.connectorHandle());
     }
 
     @Override
-    public MergeHandle beginMerge(Session session, TableHandle tableHandle, Multimap<Integer, ColumnHandle> updateCaseColumns)
-    {
+    public MergeHandle beginMerge(Session session, TableHandle tableHandle,
+            Multimap<Integer, ColumnHandle> updateCaseColumns) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         ConnectorMetadata metadata = getMetadataForWrite(session, catalogHandle);
         ConnectorMergeTableHandle newHandle = metadata.beginMerge(
@@ -1366,32 +1383,31 @@ public final class MetadataManager
     }
 
     @Override
-    public void finishMerge(Session session, MergeHandle mergeHandle, List<TableHandle> sourceTableHandles, Collection<Slice> fragments, Collection<ComputedStatistics> computedStatistics)
-    {
+    public void finishMerge(Session session, MergeHandle mergeHandle, List<TableHandle> sourceTableHandles,
+            Collection<Slice> fragments, Collection<ComputedStatistics> computedStatistics) {
         CatalogHandle catalogHandle = mergeHandle.tableHandle().catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
         List<ConnectorTableHandle> sourceConnectorHandles = sourceTableHandles.stream()
                 .filter(handle -> handle.catalogHandle().equals(catalogHandle))
                 .map(TableHandle::connectorHandle)
                 .collect(toImmutableList());
-        metadata.finishMerge(session.toConnectorSession(catalogHandle), mergeHandle.connectorMergeHandle(), sourceConnectorHandles, fragments, computedStatistics);
+        metadata.finishMerge(session.toConnectorSession(catalogHandle), mergeHandle.connectorMergeHandle(),
+                sourceConnectorHandles, fragments, computedStatistics);
     }
 
     @Override
-    public Optional<CatalogHandle> getCatalogHandle(Session session, String catalogName)
-    {
-        return transactionManager.getOptionalCatalogMetadata(session.getRequiredTransactionId(), catalogName).map(CatalogMetadata::getCatalogHandle);
+    public Optional<CatalogHandle> getCatalogHandle(Session session, String catalogName) {
+        return transactionManager.getOptionalCatalogMetadata(session.getRequiredTransactionId(), catalogName)
+                .map(CatalogMetadata::getCatalogHandle);
     }
 
     @Override
-    public List<CatalogInfo> listCatalogs(Session session)
-    {
+    public List<CatalogInfo> listCatalogs(Session session) {
         return transactionManager.getCatalogs(session.getRequiredTransactionId());
     }
 
     @Override
-    public List<QualifiedObjectName> listViews(Session session, QualifiedTablePrefix prefix)
-    {
+    public List<QualifiedObjectName> listViews(Session session, QualifiedTablePrefix prefix) {
         requireNonNull(prefix, "prefix is null");
         if (cannotExist(prefix)) {
             return ImmutableList.of();
@@ -1426,8 +1442,7 @@ public final class MetadataManager
     }
 
     @Override
-    public Map<QualifiedObjectName, ViewInfo> getViews(Session session, QualifiedTablePrefix prefix)
-    {
+    public Map<QualifiedObjectName, ViewInfo> getViews(Session session, QualifiedTablePrefix prefix) {
         requireNonNull(prefix, "prefix is null");
         if (cannotExist(prefix)) {
             return ImmutableMap.of();
@@ -1454,14 +1469,12 @@ public final class MetadataManager
                         viewMap = metadata.getView(connectorSession, tablePrefix.toSchemaTableName())
                                 .map(view -> ImmutableMap.of(tablePrefix.toSchemaTableName(), view))
                                 .orElse(ImmutableMap.of());
-                    }
-                    catch (RuntimeException e) {
+                    } catch (RuntimeException e) {
                         handleListingError(e, prefix);
                         // Empty in case of metadata error.
                         viewMap = ImmutableMap.of();
                     }
-                }
-                else {
+                } else {
                     viewMap = metadata.getViews(connectorSession, tablePrefix.getSchema());
                 }
 
@@ -1481,8 +1494,7 @@ public final class MetadataManager
     }
 
     @Override
-    public Map<String, Object> getSchemaProperties(Session session, CatalogSchemaName schemaName)
-    {
+    public Map<String, Object> getSchemaProperties(Session session, CatalogSchemaName schemaName) {
         if (!schemaExists(session, schemaName)) {
             throw new TrinoException(SCHEMA_NOT_FOUND, format("Schema '%s' does not exist", schemaName));
         }
@@ -1495,8 +1507,7 @@ public final class MetadataManager
     }
 
     @Override
-    public Optional<TrinoPrincipal> getSchemaOwner(Session session, CatalogSchemaName schemaName)
-    {
+    public Optional<TrinoPrincipal> getSchemaOwner(Session session, CatalogSchemaName schemaName) {
         if (!schemaExists(session, schemaName)) {
             throw new TrinoException(SCHEMA_NOT_FOUND, format("Schema '%s' does not exist", schemaName));
         }
@@ -1511,15 +1522,15 @@ public final class MetadataManager
     }
 
     @Override
-    public boolean isView(Session session, QualifiedObjectName viewName)
-    {
+    public boolean isView(Session session, QualifiedObjectName viewName) {
         if (cannotExist(viewName)) {
             return false;
         }
 
         return getOptionalCatalogMetadata(session, viewName.catalogName())
                 .map(catalog -> {
-                    CatalogHandle catalogHandle = catalog.getCatalogHandle(session, viewName, Optional.empty(), Optional.empty());
+                    CatalogHandle catalogHandle = catalog.getCatalogHandle(session, viewName, Optional.empty(),
+                            Optional.empty());
                     ConnectorMetadata metadata = catalog.getMetadataFor(session, catalogHandle);
                     ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
                     return metadata.isView(connectorSession, viewName.asSchemaTableName());
@@ -1528,26 +1539,29 @@ public final class MetadataManager
     }
 
     @Override
-    public Optional<ViewDefinition> getView(Session session, QualifiedObjectName viewName)
-    {
+    public Optional<ViewDefinition> getView(Session session, QualifiedObjectName viewName) {
         Optional<ConnectorViewDefinition> connectorView = getViewInternal(session, viewName);
-        if (connectorView.isEmpty() || connectorView.get().isRunAsInvoker() || isCatalogManagedSecurity(session, viewName.catalogName())) {
-            return connectorView.map(view -> createViewDefinition(viewName, view, view.getOwner().map(Identity::ofUser)));
+        if (connectorView.isEmpty() || connectorView.get().isRunAsInvoker()
+                || isCatalogManagedSecurity(session, viewName.catalogName())) {
+            return connectorView
+                    .map(view -> createViewDefinition(viewName, view, view.getOwner().map(Identity::ofUser)));
         }
 
-        Identity runAsIdentity = systemSecurityMetadata.getViewRunAsIdentity(session, viewName.asCatalogSchemaTableName())
+        Identity runAsIdentity = systemSecurityMetadata
+                .getViewRunAsIdentity(session, viewName.asCatalogSchemaTableName())
                 .or(() -> connectorView.get().getOwner().map(Identity::ofUser))
-                .orElseThrow(() -> new TrinoException(NOT_SUPPORTED, "Catalog does not support run-as DEFINER views: " + viewName));
+                .orElseThrow(() -> new TrinoException(NOT_SUPPORTED,
+                        "Catalog does not support run-as DEFINER views: " + viewName));
         return Optional.of(createViewDefinition(viewName, connectorView.get(), Optional.of(runAsIdentity)));
     }
 
     @Override
-    public Map<String, Object> getViewProperties(Session session, QualifiedObjectName viewName)
-    {
+    public Map<String, Object> getViewProperties(Session session, QualifiedObjectName viewName) {
         Optional<CatalogMetadata> catalog = getOptionalCatalogMetadata(session, viewName.catalogName());
         if (catalog.isPresent()) {
             CatalogMetadata catalogMetadata = catalog.get();
-            CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle(session, viewName, Optional.empty(), Optional.empty());
+            CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle(session, viewName, Optional.empty(),
+                    Optional.empty());
             ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
 
             ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
@@ -1558,13 +1572,15 @@ public final class MetadataManager
         return ImmutableMap.of();
     }
 
-    private static ViewDefinition createViewDefinition(QualifiedObjectName viewName, ConnectorViewDefinition view, Optional<Identity> runAsIdentity)
-    {
+    private static ViewDefinition createViewDefinition(QualifiedObjectName viewName, ConnectorViewDefinition view,
+            Optional<Identity> runAsIdentity) {
         if (view.isRunAsInvoker() && runAsIdentity.isPresent()) {
-            throw new TrinoException(INVALID_VIEW, "Run-as identity cannot be set for a run-as invoker view: " + viewName);
+            throw new TrinoException(INVALID_VIEW,
+                    "Run-as identity cannot be set for a run-as invoker view: " + viewName);
         }
         if (!view.isRunAsInvoker() && runAsIdentity.isEmpty()) {
-            throw new TrinoException(INVALID_VIEW, "Run-as identity must be set for a run-as definer view: " + viewName);
+            throw new TrinoException(INVALID_VIEW,
+                    "Run-as identity must be set for a run-as definer view: " + viewName);
         }
 
         return new ViewDefinition(
@@ -1579,8 +1595,7 @@ public final class MetadataManager
                 view.getPath());
     }
 
-    private Optional<ConnectorViewDefinition> getViewInternal(Session session, QualifiedObjectName viewName)
-    {
+    private Optional<ConnectorViewDefinition> getViewInternal(Session session, QualifiedObjectName viewName) {
         if (cannotExist(viewName)) {
             return Optional.empty();
         }
@@ -1588,7 +1603,8 @@ public final class MetadataManager
         Optional<CatalogMetadata> catalog = getOptionalCatalogMetadata(session, viewName.catalogName());
         if (catalog.isPresent()) {
             CatalogMetadata catalogMetadata = catalog.get();
-            CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle(session, viewName, Optional.empty(), Optional.empty());
+            CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle(session, viewName, Optional.empty(),
+                    Optional.empty());
             ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
 
             ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
@@ -1598,21 +1614,21 @@ public final class MetadataManager
     }
 
     @Override
-    public void createView(Session session, QualifiedObjectName viewName, ViewDefinition definition, Map<String, Object> viewProperties, boolean replace)
-    {
+    public void createView(Session session, QualifiedObjectName viewName, ViewDefinition definition,
+            Map<String, Object> viewProperties, boolean replace) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, viewName.catalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
 
-        metadata.createView(session.toConnectorSession(catalogHandle), viewName.asSchemaTableName(), definition.toConnectorViewDefinition(), viewProperties, replace);
+        metadata.createView(session.toConnectorSession(catalogHandle), viewName.asSchemaTableName(),
+                definition.toConnectorViewDefinition(), viewProperties, replace);
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
             systemSecurityMetadata.tableCreated(session, viewName.asCatalogSchemaTableName());
         }
     }
 
     @Override
-    public void renameView(Session session, QualifiedObjectName source, QualifiedObjectName target)
-    {
+    public void renameView(Session session, QualifiedObjectName source, QualifiedObjectName target) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, target.catalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
@@ -1620,30 +1636,30 @@ public final class MetadataManager
             throw new TrinoException(SYNTAX_ERROR, "Cannot rename views across catalogs");
         }
 
-        metadata.renameView(session.toConnectorSession(catalogHandle), source.asSchemaTableName(), target.asSchemaTableName());
+        metadata.renameView(session.toConnectorSession(catalogHandle), source.asSchemaTableName(),
+                target.asSchemaTableName());
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
-            systemSecurityMetadata.tableRenamed(session, source.asCatalogSchemaTableName(), target.asCatalogSchemaTableName());
+            systemSecurityMetadata.tableRenamed(session, source.asCatalogSchemaTableName(),
+                    target.asCatalogSchemaTableName());
         }
     }
 
     @Override
-    public void setViewAuthorization(Session session, CatalogSchemaTableName view, TrinoPrincipal principal)
-    {
+    public void setViewAuthorization(Session session, CatalogSchemaTableName view, TrinoPrincipal principal) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, view.getCatalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
 
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
             systemSecurityMetadata.setViewOwner(session, view, principal);
-        }
-        else {
-            metadata.setViewAuthorization(session.toConnectorSession(catalogHandle), view.getSchemaTableName(), principal);
+        } else {
+            metadata.setViewAuthorization(session.toConnectorSession(catalogHandle), view.getSchemaTableName(),
+                    principal);
         }
     }
 
     @Override
-    public void dropView(Session session, QualifiedObjectName viewName)
-    {
+    public void dropView(Session session, QualifiedObjectName viewName) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, viewName.catalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
@@ -1661,8 +1677,7 @@ public final class MetadataManager
             MaterializedViewDefinition definition,
             Map<String, Object> properties,
             boolean replace,
-            boolean ignoreExisting)
-    {
+            boolean ignoreExisting) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, viewName.catalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
@@ -1680,8 +1695,7 @@ public final class MetadataManager
     }
 
     @Override
-    public void dropMaterializedView(Session session, QualifiedObjectName viewName)
-    {
+    public void dropMaterializedView(Session session, QualifiedObjectName viewName) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, viewName.catalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
@@ -1693,13 +1707,13 @@ public final class MetadataManager
     }
 
     @Override
-    public List<QualifiedObjectName> listMaterializedViews(Session session, QualifiedTablePrefix prefix)
-    {
+    public List<QualifiedObjectName> listMaterializedViews(Session session, QualifiedTablePrefix prefix) {
         requireNonNull(prefix, "prefix is null");
 
         Optional<QualifiedObjectName> objectName = prefix.asQualifiedObjectName();
         if (objectName.isPresent()) {
-            return isMaterializedView(session, objectName.get()) ? ImmutableList.of(objectName.get()) : ImmutableList.of();
+            return isMaterializedView(session, objectName.get()) ? ImmutableList.of(objectName.get())
+                    : ImmutableList.of();
         }
 
         Optional<CatalogMetadata> catalog = getOptionalCatalogMetadata(session, prefix.getCatalogName());
@@ -1716,7 +1730,8 @@ public final class MetadataManager
                 ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
                 metadata.listMaterializedViews(connectorSession, prefix.getSchemaName()).stream()
                         .map(convertFromSchemaTableName(prefix.getCatalogName()))
-                        .filter(materializedView -> !isExternalInformationSchema(catalogHandle, materializedView.schemaName()))
+                        .filter(materializedView -> !isExternalInformationSchema(catalogHandle,
+                                materializedView.schemaName()))
                         .forEach(materializedViews::add);
             }
         }
@@ -1724,8 +1739,7 @@ public final class MetadataManager
     }
 
     @Override
-    public Map<QualifiedObjectName, ViewInfo> getMaterializedViews(Session session, QualifiedTablePrefix prefix)
-    {
+    public Map<QualifiedObjectName, ViewInfo> getMaterializedViews(Session session, QualifiedTablePrefix prefix) {
         requireNonNull(prefix, "prefix is null");
 
         Optional<CatalogMetadata> catalog = getOptionalCatalogMetadata(session, prefix.getCatalogName());
@@ -1744,15 +1758,16 @@ public final class MetadataManager
 
                 Map<SchemaTableName, ConnectorMaterializedViewDefinition> materializedViewMap;
                 if (tablePrefix.getTable().isPresent()) {
-                    materializedViewMap = metadata.getMaterializedView(connectorSession, tablePrefix.toSchemaTableName())
+                    materializedViewMap = metadata
+                            .getMaterializedView(connectorSession, tablePrefix.toSchemaTableName())
                             .map(view -> ImmutableMap.of(tablePrefix.toSchemaTableName(), view))
                             .orElse(ImmutableMap.of());
-                }
-                else {
+                } else {
                     materializedViewMap = metadata.getMaterializedViews(connectorSession, tablePrefix.getSchema());
                 }
 
-                for (Entry<SchemaTableName, ConnectorMaterializedViewDefinition> entry : materializedViewMap.entrySet()) {
+                for (Entry<SchemaTableName, ConnectorMaterializedViewDefinition> entry : materializedViewMap
+                        .entrySet()) {
                     if (isExternalInformationSchema(catalogHandle, entry.getKey().getSchemaName())) {
                         continue;
                     }
@@ -1768,32 +1783,33 @@ public final class MetadataManager
     }
 
     @Override
-    public boolean isMaterializedView(Session session, QualifiedObjectName viewName)
-    {
+    public boolean isMaterializedView(Session session, QualifiedObjectName viewName) {
         return getMaterializedViewInternal(session, viewName).isPresent();
     }
 
     @Override
-    public Optional<MaterializedViewDefinition> getMaterializedView(Session session, QualifiedObjectName viewName)
-    {
+    public Optional<MaterializedViewDefinition> getMaterializedView(Session session, QualifiedObjectName viewName) {
         Optional<ConnectorMaterializedViewDefinition> connectorView = getMaterializedViewInternal(session, viewName);
         if (connectorView.isEmpty()) {
             return Optional.empty();
         }
 
         if (isCatalogManagedSecurity(session, viewName.catalogName())) {
-            String runAsUser = connectorView.get().getOwner().orElseThrow(() -> new TrinoException(INVALID_VIEW, "Owner not set for a run-as invoker view: " + viewName));
+            String runAsUser = connectorView.get().getOwner().orElseThrow(
+                    () -> new TrinoException(INVALID_VIEW, "Owner not set for a run-as invoker view: " + viewName));
             return Optional.of(createMaterializedViewDefinition(connectorView.get(), Identity.ofUser(runAsUser)));
         }
 
-        Identity runAsIdentity = systemSecurityMetadata.getViewRunAsIdentity(session, viewName.asCatalogSchemaTableName())
+        Identity runAsIdentity = systemSecurityMetadata
+                .getViewRunAsIdentity(session, viewName.asCatalogSchemaTableName())
                 .or(() -> connectorView.get().getOwner().map(Identity::ofUser))
-                .orElseThrow(() -> new TrinoException(NOT_SUPPORTED, "Materialized view does not have an owner: " + viewName));
+                .orElseThrow(() -> new TrinoException(NOT_SUPPORTED,
+                        "Materialized view does not have an owner: " + viewName));
         return Optional.of(createMaterializedViewDefinition(connectorView.get(), runAsIdentity));
     }
 
-    private static MaterializedViewDefinition createMaterializedViewDefinition(ConnectorMaterializedViewDefinition view, Identity runAsIdentity)
-    {
+    private static MaterializedViewDefinition createMaterializedViewDefinition(ConnectorMaterializedViewDefinition view,
+            Identity runAsIdentity) {
         return new MaterializedViewDefinition(
                 view.getOriginalSql(),
                 view.getCatalog(),
@@ -1808,8 +1824,8 @@ public final class MetadataManager
                 view.getStorageTable());
     }
 
-    private Optional<ConnectorMaterializedViewDefinition> getMaterializedViewInternal(Session session, QualifiedObjectName viewName)
-    {
+    private Optional<ConnectorMaterializedViewDefinition> getMaterializedViewInternal(Session session,
+            QualifiedObjectName viewName) {
         if (cannotExist(viewName)) {
             return Optional.empty();
         }
@@ -1817,7 +1833,8 @@ public final class MetadataManager
         Optional<CatalogMetadata> catalog = getOptionalCatalogMetadata(session, viewName.catalogName());
         if (catalog.isPresent()) {
             CatalogMetadata catalogMetadata = catalog.get();
-            CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle(session, viewName, Optional.empty(), Optional.empty());
+            CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle(session, viewName, Optional.empty(),
+                    Optional.empty());
             ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
 
             ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
@@ -1827,12 +1844,13 @@ public final class MetadataManager
     }
 
     @Override
-    public Map<String, Object> getMaterializedViewProperties(Session session, QualifiedObjectName viewName, MaterializedViewDefinition materializedViewDefinition)
-    {
+    public Map<String, Object> getMaterializedViewProperties(Session session, QualifiedObjectName viewName,
+            MaterializedViewDefinition materializedViewDefinition) {
         Optional<CatalogMetadata> catalog = getOptionalCatalogMetadata(session, viewName.catalogName());
         if (catalog.isPresent()) {
             CatalogMetadata catalogMetadata = catalog.get();
-            CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle(session, viewName, Optional.empty(), Optional.empty());
+            CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle(session, viewName, Optional.empty(),
+                    Optional.empty());
             ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
 
             ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
@@ -1845,12 +1863,12 @@ public final class MetadataManager
     }
 
     @Override
-    public MaterializedViewFreshness getMaterializedViewFreshness(Session session, QualifiedObjectName viewName)
-    {
+    public MaterializedViewFreshness getMaterializedViewFreshness(Session session, QualifiedObjectName viewName) {
         Optional<CatalogMetadata> catalog = getOptionalCatalogMetadata(session, viewName.catalogName());
         if (catalog.isPresent()) {
             CatalogMetadata catalogMetadata = catalog.get();
-            CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle(session, viewName, Optional.empty(), Optional.empty());
+            CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle(session, viewName, Optional.empty(),
+                    Optional.empty());
             ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
 
             ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
@@ -1860,8 +1878,7 @@ public final class MetadataManager
     }
 
     @Override
-    public void renameMaterializedView(Session session, QualifiedObjectName source, QualifiedObjectName target)
-    {
+    public void renameMaterializedView(Session session, QualifiedObjectName source, QualifiedObjectName target) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, target.catalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
@@ -1869,44 +1886,46 @@ public final class MetadataManager
             throw new TrinoException(SYNTAX_ERROR, "Cannot rename materialized views across catalogs");
         }
 
-        metadata.renameMaterializedView(session.toConnectorSession(catalogHandle), source.asSchemaTableName(), target.asSchemaTableName());
+        metadata.renameMaterializedView(session.toConnectorSession(catalogHandle), source.asSchemaTableName(),
+                target.asSchemaTableName());
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
-            systemSecurityMetadata.tableRenamed(session, source.asCatalogSchemaTableName(), target.asCatalogSchemaTableName());
+            systemSecurityMetadata.tableRenamed(session, source.asCatalogSchemaTableName(),
+                    target.asCatalogSchemaTableName());
         }
     }
 
     @Override
-    public void setMaterializedViewProperties(Session session, QualifiedObjectName viewName, Map<String, Optional<Object>> properties)
-    {
+    public void setMaterializedViewProperties(Session session, QualifiedObjectName viewName,
+            Map<String, Optional<Object>> properties) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, viewName.catalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
 
-        metadata.setMaterializedViewProperties(session.toConnectorSession(catalogHandle), viewName.asSchemaTableName(), properties);
+        metadata.setMaterializedViewProperties(session.toConnectorSession(catalogHandle), viewName.asSchemaTableName(),
+                properties);
     }
 
     @Override
-    public void setMaterializedViewColumnComment(Session session, QualifiedObjectName viewName, String columnName, Optional<String> comment)
-    {
+    public void setMaterializedViewColumnComment(Session session, QualifiedObjectName viewName, String columnName,
+            Optional<String> comment) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, viewName.catalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
-        metadata.setMaterializedViewColumnComment(session.toConnectorSession(catalogHandle), viewName.asSchemaTableName(), columnName, comment);
+        metadata.setMaterializedViewColumnComment(session.toConnectorSession(catalogHandle),
+                viewName.asSchemaTableName(), columnName, comment);
     }
 
-    private static boolean isExternalInformationSchema(CatalogHandle catalogHandle, Optional<String> schemaName)
-    {
+    private static boolean isExternalInformationSchema(CatalogHandle catalogHandle, Optional<String> schemaName) {
         return schemaName.isPresent() && isExternalInformationSchema(catalogHandle, schemaName.get());
     }
 
-    private static boolean isExternalInformationSchema(CatalogHandle catalogHandle, String schemaName)
-    {
+    private static boolean isExternalInformationSchema(CatalogHandle catalogHandle, String schemaName) {
         return !catalogHandle.getType().isInternal() && "information_schema".equalsIgnoreCase(schemaName);
     }
 
     @Override
-    public Optional<TableScanRedirectApplicationResult> applyTableScanRedirect(Session session, TableHandle tableHandle)
-    {
+    public Optional<TableScanRedirectApplicationResult> applyTableScanRedirect(Session session,
+            TableHandle tableHandle) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadata(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
@@ -1914,8 +1933,8 @@ public final class MetadataManager
         return metadata.applyTableScanRedirect(connectorSession, tableHandle.connectorHandle());
     }
 
-    private QualifiedObjectName getRedirectedTableName(Session session, QualifiedObjectName originalTableName, Optional<TableVersion> startVersion, Optional<TableVersion> endVersion)
-    {
+    private QualifiedObjectName getRedirectedTableName(Session session, QualifiedObjectName originalTableName,
+            Optional<TableVersion> startVersion, Optional<TableVersion> endVersion) {
         requireNonNull(session, "session is null");
         requireNonNull(originalTableName, "originalTableName is null");
         if (cannotExist(originalTableName)) {
@@ -1935,10 +1954,12 @@ public final class MetadataManager
             }
 
             CatalogMetadata catalogMetadata = catalog.get();
-            CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle(session, tableName, toConnectorVersion(startVersion), toConnectorVersion(endVersion));
+            CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle(session, tableName,
+                    toConnectorVersion(startVersion), toConnectorVersion(endVersion));
             ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
 
-            Optional<QualifiedObjectName> redirectedTableName = metadata.redirectTable(session.toConnectorSession(catalogHandle), tableName.asSchemaTableName())
+            Optional<QualifiedObjectName> redirectedTableName = metadata
+                    .redirectTable(session.toConnectorSession(catalogHandle), tableName.asSchemaTableName())
                     .map(name -> convertFromSchemaTableName(name.getCatalogName()).apply(name.getSchemaTableName()));
 
             if (redirectedTableName.isEmpty()) {
@@ -1956,18 +1977,18 @@ public final class MetadataManager
                                         .collect(Collectors.joining(" -> "))));
             }
         }
-        throw new TrinoException(TABLE_REDIRECTION_ERROR, format("Table redirected too many times (%d): %s", MAX_TABLE_REDIRECTIONS, visitedTableNames));
+        throw new TrinoException(TABLE_REDIRECTION_ERROR,
+                format("Table redirected too many times (%d): %s", MAX_TABLE_REDIRECTIONS, visitedTableNames));
     }
 
     @Override
-    public RedirectionAwareTableHandle getRedirectionAwareTableHandle(Session session, QualifiedObjectName tableName)
-    {
+    public RedirectionAwareTableHandle getRedirectionAwareTableHandle(Session session, QualifiedObjectName tableName) {
         return getRedirectionAwareTableHandle(session, tableName, Optional.empty(), Optional.empty());
     }
 
     @Override
-    public RedirectionAwareTableHandle getRedirectionAwareTableHandle(Session session, QualifiedObjectName tableName, Optional<TableVersion> startVersion, Optional<TableVersion> endVersion)
-    {
+    public RedirectionAwareTableHandle getRedirectionAwareTableHandle(Session session, QualifiedObjectName tableName,
+            Optional<TableVersion> startVersion, Optional<TableVersion> endVersion) {
         QualifiedObjectName targetTableName = getRedirectedTableName(session, tableName, startVersion, endVersion);
         if (targetTableName.equals(tableName)) {
             return noRedirection(getTableHandle(session, tableName, startVersion, endVersion));
@@ -1980,29 +2001,37 @@ public final class MetadataManager
 
         // Redirected table must exist
         if (getCatalogHandle(session, targetTableName.catalogName()).isEmpty()) {
-            throw new TrinoException(TABLE_REDIRECTION_ERROR, format("Table '%s' redirected to '%s', but the target catalog '%s' does not exist", tableName, targetTableName, targetTableName.catalogName()));
+            throw new TrinoException(TABLE_REDIRECTION_ERROR,
+                    format("Table '%s' redirected to '%s', but the target catalog '%s' does not exist", tableName,
+                            targetTableName, targetTableName.catalogName()));
         }
-        if (!schemaExists(session, new CatalogSchemaName(targetTableName.catalogName(), targetTableName.schemaName()))) {
-            throw new TrinoException(TABLE_REDIRECTION_ERROR, format("Table '%s' redirected to '%s', but the target schema '%s' does not exist", tableName, targetTableName, targetTableName.schemaName()));
+        if (!schemaExists(session,
+                new CatalogSchemaName(targetTableName.catalogName(), targetTableName.schemaName()))) {
+            throw new TrinoException(TABLE_REDIRECTION_ERROR,
+                    format("Table '%s' redirected to '%s', but the target schema '%s' does not exist", tableName,
+                            targetTableName, targetTableName.schemaName()));
         }
-        throw new TrinoException(TABLE_REDIRECTION_ERROR, format("Table '%s' redirected to '%s', but the target table '%s' does not exist", tableName, targetTableName, targetTableName));
+        throw new TrinoException(TABLE_REDIRECTION_ERROR,
+                format("Table '%s' redirected to '%s', but the target table '%s' does not exist", tableName,
+                        targetTableName, targetTableName));
     }
 
     @Override
-    public Optional<ResolvedIndex> resolveIndex(Session session, TableHandle tableHandle, Set<ColumnHandle> indexableColumns, Set<ColumnHandle> outputColumns, TupleDomain<ColumnHandle> tupleDomain)
-    {
+    public Optional<ResolvedIndex> resolveIndex(Session session, TableHandle tableHandle,
+            Set<ColumnHandle> indexableColumns, Set<ColumnHandle> outputColumns,
+            TupleDomain<ColumnHandle> tupleDomain) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         CatalogMetadata catalogMetadata = getCatalogMetadata(session, catalogHandle);
         ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
         ConnectorTransactionHandle transaction = catalogMetadata.getTransactionHandleFor(catalogHandle);
         ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
-        Optional<ConnectorResolvedIndex> resolvedIndex = metadata.resolveIndex(connectorSession, tableHandle.connectorHandle(), indexableColumns, outputColumns, tupleDomain);
+        Optional<ConnectorResolvedIndex> resolvedIndex = metadata.resolveIndex(connectorSession,
+                tableHandle.connectorHandle(), indexableColumns, outputColumns, tupleDomain);
         return resolvedIndex.map(resolved -> new ResolvedIndex(tableHandle.catalogHandle(), transaction, resolved));
     }
 
     @Override
-    public Optional<LimitApplicationResult<TableHandle>> applyLimit(Session session, TableHandle table, long limit)
-    {
+    public Optional<LimitApplicationResult<TableHandle>> applyLimit(Session session, TableHandle table, long limit) {
         CatalogHandle catalogHandle = table.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
 
@@ -2015,8 +2044,8 @@ public final class MetadataManager
     }
 
     @Override
-    public Optional<SampleApplicationResult<TableHandle>> applySample(Session session, TableHandle table, SampleType sampleType, double sampleRatio)
-    {
+    public Optional<SampleApplicationResult<TableHandle>> applySample(Session session, TableHandle table,
+            SampleType sampleType, double sampleRatio) {
         CatalogHandle catalogHandle = table.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
 
@@ -2035,8 +2064,7 @@ public final class MetadataManager
             TableHandle table,
             List<AggregateFunction> aggregations,
             Map<String, ColumnHandle> assignments,
-            List<List<ColumnHandle>> groupingSets)
-    {
+            List<List<ColumnHandle>> groupingSets) {
         // Global aggregation is represented by [[]]
         checkArgument(!groupingSets.isEmpty(), "No grouping sets provided");
 
@@ -2044,7 +2072,8 @@ public final class MetadataManager
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
 
         ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
-        return metadata.applyAggregation(connectorSession, table.connectorHandle(), aggregations, assignments, groupingSets)
+        return metadata
+                .applyAggregation(connectorSession, table.connectorHandle(), aggregations, assignments, groupingSets)
                 .map(result -> {
                     verifyProjection(table, result.getProjections(), result.getAssignments(), aggregations.size());
 
@@ -2066,10 +2095,10 @@ public final class MetadataManager
             ConnectorExpression joinCondition,
             Map<String, ColumnHandle> leftAssignments,
             Map<String, ColumnHandle> rightAssignments,
-            JoinStatistics statistics)
-    {
+            JoinStatistics statistics) {
         if (!right.catalogHandle().equals(left.catalogHandle())) {
-            // Exact comparison is fine as catalog name here is passed from CatalogMetadata and is normalized to lowercase
+            // Exact comparison is fine as catalog name here is passed from CatalogMetadata
+            // and is normalized to lowercase
             return Optional.empty();
         }
         CatalogHandle catalogHandle = left.catalogHandle();
@@ -2078,16 +2107,15 @@ public final class MetadataManager
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
         ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
 
-        Optional<JoinApplicationResult<ConnectorTableHandle>> connectorResult =
-                metadata.applyJoin(
-                        connectorSession,
-                        joinType,
-                        left.connectorHandle(),
-                        right.connectorHandle(),
-                        joinCondition,
-                        leftAssignments,
-                        rightAssignments,
-                        statistics);
+        Optional<JoinApplicationResult<ConnectorTableHandle>> connectorResult = metadata.applyJoin(
+                connectorSession,
+                joinType,
+                left.connectorHandle(),
+                right.connectorHandle(),
+                joinCondition,
+                leftAssignments,
+                rightAssignments,
+                statistics);
 
         return connectorResult.map(result -> {
             Set<ColumnHandle> leftColumnHandles = ImmutableSet.copyOf(getColumnHandles(session, left).values());
@@ -2124,8 +2152,7 @@ public final class MetadataManager
             TableHandle table,
             long topNCount,
             List<SortItem> sortItems,
-            Map<String, ColumnHandle> assignments)
-    {
+            Map<String, ColumnHandle> assignments) {
         CatalogHandle catalogHandle = table.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
 
@@ -2138,8 +2165,8 @@ public final class MetadataManager
     }
 
     @Override
-    public Optional<TableFunctionApplicationResult<TableHandle>> applyTableFunction(Session session, TableFunctionHandle handle)
-    {
+    public Optional<TableFunctionApplicationResult<TableHandle>> applyTableFunction(Session session,
+            TableFunctionHandle handle) {
         CatalogHandle catalogHandle = handle.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
 
@@ -2149,8 +2176,8 @@ public final class MetadataManager
                         result.getColumnHandles()));
     }
 
-    private void verifyProjection(TableHandle table, List<ConnectorExpression> projections, List<Assignment> assignments, int expectedProjectionSize)
-    {
+    private void verifyProjection(TableHandle table, List<ConnectorExpression> projections,
+            List<Assignment> assignments, int expectedProjectionSize) {
         projections.forEach(projection -> requireNonNull(projection, "one of the projections is null"));
         assignments.forEach(assignment -> requireNonNull(assignment, "one of the assignments is null"));
 
@@ -2169,20 +2196,21 @@ public final class MetadataManager
                 .map(Variable::getName)
                 .filter(variableName -> !assignedVariables.contains(variableName))
                 .findAny()
-                .ifPresent(variableName -> { throw new IllegalStateException("Unbound variable: " + variableName); });
+                .ifPresent(variableName -> {
+                    throw new IllegalStateException("Unbound variable: " + variableName);
+                });
     }
 
     @Override
-    public void validateScan(Session session, TableHandle table)
-    {
+    public void validateScan(Session session, TableHandle table) {
         CatalogHandle catalogHandle = table.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
         metadata.validateScan(session.toConnectorSession(catalogHandle), table.connectorHandle());
     }
 
     @Override
-    public Optional<ConstraintApplicationResult<TableHandle>> applyFilter(Session session, TableHandle table, Constraint constraint)
-    {
+    public Optional<ConstraintApplicationResult<TableHandle>> applyFilter(Session session, TableHandle table,
+            Constraint constraint) {
         CatalogHandle catalogHandle = table.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
 
@@ -2192,8 +2220,8 @@ public final class MetadataManager
     }
 
     @Override
-    public Optional<ProjectionApplicationResult<TableHandle>> applyProjection(Session session, TableHandle table, List<ConnectorExpression> projections, Map<String, ColumnHandle> assignments)
-    {
+    public Optional<ProjectionApplicationResult<TableHandle>> applyProjection(Session session, TableHandle table,
+            List<ConnectorExpression> projections, Map<String, ColumnHandle> assignments) {
         CatalogHandle catalogHandle = table.catalogHandle();
         ConnectorMetadata metadata = getMetadata(session, catalogHandle);
 
@@ -2215,14 +2243,12 @@ public final class MetadataManager
     //
 
     @Override
-    public boolean isCatalogManagedSecurity(Session session, String catalog)
-    {
+    public boolean isCatalogManagedSecurity(Session session, String catalog) {
         return getRequiredCatalogMetadata(session, catalog).getSecurityManagement() == CONNECTOR;
     }
 
     @Override
-    public boolean roleExists(Session session, String role, Optional<String> catalog)
-    {
+    public boolean roleExists(Session session, String role, Optional<String> catalog) {
         if (catalog.isEmpty()) {
             return systemSecurityMetadata.roleExists(session, role);
         }
@@ -2234,8 +2260,7 @@ public final class MetadataManager
     }
 
     @Override
-    public void createRole(Session session, String role, Optional<TrinoPrincipal> grantor, Optional<String> catalog)
-    {
+    public void createRole(Session session, String role, Optional<TrinoPrincipal> grantor, Optional<String> catalog) {
         if (catalog.isEmpty()) {
             systemSecurityMetadata.createRole(session, role, grantor);
             return;
@@ -2248,8 +2273,7 @@ public final class MetadataManager
     }
 
     @Override
-    public void dropRole(Session session, String role, Optional<String> catalog)
-    {
+    public void dropRole(Session session, String role, Optional<String> catalog) {
         if (catalog.isEmpty()) {
             systemSecurityMetadata.dropRole(session, role);
             return;
@@ -2262,15 +2286,16 @@ public final class MetadataManager
     }
 
     @Override
-    public Set<String> listRoles(Session session, Optional<String> catalog)
-    {
+    public Set<String> listRoles(Session session, Optional<String> catalog) {
         if (catalog.isPresent()) {
             Optional<CatalogMetadata> catalogMetadata = getOptionalCatalogMetadata(session, catalog.get());
             if (catalogMetadata.isEmpty()) {
                 return ImmutableSet.of();
             }
-            // If the connector is using system security management, we fall through to the system call
-            // instead of returning nothing, so information schema role tables will work properly
+            // If the connector is using system security management, we fall through to the
+            // system call
+            // instead of returning nothing, so information schema role tables will work
+            // properly
             if (catalogMetadata.get().getSecurityManagement() == CONNECTOR) {
                 CatalogHandle catalogHandle = catalogMetadata.get().getCatalogHandle();
                 ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
@@ -2285,15 +2310,16 @@ public final class MetadataManager
     }
 
     @Override
-    public Set<RoleGrant> listRoleGrants(Session session, Optional<String> catalog, TrinoPrincipal principal)
-    {
+    public Set<RoleGrant> listRoleGrants(Session session, Optional<String> catalog, TrinoPrincipal principal) {
         if (catalog.isPresent()) {
             Optional<CatalogMetadata> catalogMetadata = getOptionalCatalogMetadata(session, catalog.get());
             if (catalogMetadata.isEmpty()) {
                 return ImmutableSet.of();
             }
-            // If the connector is using system security management, we fall through to the system call
-            // instead of returning nothing, so information schema role tables will work properly
+            // If the connector is using system security management, we fall through to the
+            // system call
+            // instead of returning nothing, so information schema role tables will work
+            // properly
             if (catalogMetadata.get().getSecurityManagement() == CONNECTOR) {
                 CatalogHandle catalogHandle = catalogMetadata.get().getCatalogHandle();
                 ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
@@ -2306,8 +2332,8 @@ public final class MetadataManager
     }
 
     @Override
-    public void grantRoles(Session session, Set<String> roles, Set<TrinoPrincipal> grantees, boolean adminOption, Optional<TrinoPrincipal> grantor, Optional<String> catalog)
-    {
+    public void grantRoles(Session session, Set<String> roles, Set<TrinoPrincipal> grantees, boolean adminOption,
+            Optional<TrinoPrincipal> grantor, Optional<String> catalog) {
         if (catalog.isEmpty()) {
             systemSecurityMetadata.grantRoles(session, roles, grantees, adminOption, grantor);
             return;
@@ -2320,8 +2346,8 @@ public final class MetadataManager
     }
 
     @Override
-    public void revokeRoles(Session session, Set<String> roles, Set<TrinoPrincipal> grantees, boolean adminOption, Optional<TrinoPrincipal> grantor, Optional<String> catalog)
-    {
+    public void revokeRoles(Session session, Set<String> roles, Set<TrinoPrincipal> grantees, boolean adminOption,
+            Optional<TrinoPrincipal> grantor, Optional<String> catalog) {
         if (catalog.isEmpty()) {
             systemSecurityMetadata.revokeRoles(session, roles, grantees, adminOption, grantor);
             return;
@@ -2334,15 +2360,16 @@ public final class MetadataManager
     }
 
     @Override
-    public Set<RoleGrant> listApplicableRoles(Session session, TrinoPrincipal principal, Optional<String> catalog)
-    {
+    public Set<RoleGrant> listApplicableRoles(Session session, TrinoPrincipal principal, Optional<String> catalog) {
         if (catalog.isPresent()) {
             Optional<CatalogMetadata> catalogMetadata = getOptionalCatalogMetadata(session, catalog.get());
             if (catalogMetadata.isEmpty()) {
                 return ImmutableSet.of();
             }
-            // If the connector is using system security management, we fall through to the system call
-            // instead of returning nothing, so information schema role tables will work properly
+            // If the connector is using system security management, we fall through to the
+            // system call
+            // instead of returning nothing, so information schema role tables will work
+            // properly
             if (catalogMetadata.get().getSecurityManagement() == CONNECTOR) {
                 CatalogHandle catalogHandle = catalogMetadata.get().getCatalogHandle();
                 ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
@@ -2355,20 +2382,20 @@ public final class MetadataManager
     }
 
     @Override
-    public Set<String> listEnabledRoles(Identity identity)
-    {
+    public Set<String> listEnabledRoles(Identity identity) {
         return systemSecurityMetadata.listEnabledRoles(identity);
     }
 
     @Override
-    public Set<String> listEnabledRoles(Session session, String catalog)
-    {
+    public Set<String> listEnabledRoles(Session session, String catalog) {
         Optional<CatalogMetadata> catalogMetadata = getOptionalCatalogMetadata(session, catalog);
         if (catalogMetadata.isEmpty()) {
             return ImmutableSet.of();
         }
-        // If the connector is using system security management, we fall through to the system call
-        // instead of returning nothing, so information schema role tables will work properly
+        // If the connector is using system security management, we fall through to the
+        // system call
+        // instead of returning nothing, so information schema role tables will work
+        // properly
         if (catalogMetadata.get().getSecurityManagement() == SYSTEM) {
             return systemSecurityMetadata.listEnabledRoles(session.getIdentity());
         }
@@ -2380,8 +2407,8 @@ public final class MetadataManager
     }
 
     @Override
-    public void grantTablePrivileges(Session session, QualifiedObjectName tableName, Set<Privilege> privileges, TrinoPrincipal grantee, boolean grantOption)
-    {
+    public void grantTablePrivileges(Session session, QualifiedObjectName tableName, Set<Privilege> privileges,
+            TrinoPrincipal grantee, boolean grantOption) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, tableName.catalogName());
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
             systemSecurityMetadata.grantTablePrivileges(session, tableName, privileges, grantee, grantOption);
@@ -2390,12 +2417,13 @@ public final class MetadataManager
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
 
-        metadata.grantTablePrivileges(session.toConnectorSession(catalogHandle), tableName.asSchemaTableName(), privileges, grantee, grantOption);
+        metadata.grantTablePrivileges(session.toConnectorSession(catalogHandle), tableName.asSchemaTableName(),
+                privileges, grantee, grantOption);
     }
 
     @Override
-    public void denyTablePrivileges(Session session, QualifiedObjectName tableName, Set<Privilege> privileges, TrinoPrincipal grantee)
-    {
+    public void denyTablePrivileges(Session session, QualifiedObjectName tableName, Set<Privilege> privileges,
+            TrinoPrincipal grantee) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, tableName.catalogName());
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
             systemSecurityMetadata.denyTablePrivileges(session, tableName, privileges, grantee);
@@ -2404,12 +2432,13 @@ public final class MetadataManager
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
 
-        metadata.denyTablePrivileges(session.toConnectorSession(catalogHandle), tableName.asSchemaTableName(), privileges, grantee);
+        metadata.denyTablePrivileges(session.toConnectorSession(catalogHandle), tableName.asSchemaTableName(),
+                privileges, grantee);
     }
 
     @Override
-    public void revokeTablePrivileges(Session session, QualifiedObjectName tableName, Set<Privilege> privileges, TrinoPrincipal grantee, boolean grantOption)
-    {
+    public void revokeTablePrivileges(Session session, QualifiedObjectName tableName, Set<Privilege> privileges,
+            TrinoPrincipal grantee, boolean grantOption) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, tableName.catalogName());
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
             systemSecurityMetadata.revokeTablePrivileges(session, tableName, privileges, grantee, grantOption);
@@ -2418,12 +2447,13 @@ public final class MetadataManager
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
 
-        metadata.revokeTablePrivileges(session.toConnectorSession(catalogHandle), tableName.asSchemaTableName(), privileges, grantee, grantOption);
+        metadata.revokeTablePrivileges(session.toConnectorSession(catalogHandle), tableName.asSchemaTableName(),
+                privileges, grantee, grantOption);
     }
 
     @Override
-    public void grantSchemaPrivileges(Session session, CatalogSchemaName schemaName, Set<Privilege> privileges, TrinoPrincipal grantee, boolean grantOption)
-    {
+    public void grantSchemaPrivileges(Session session, CatalogSchemaName schemaName, Set<Privilege> privileges,
+            TrinoPrincipal grantee, boolean grantOption) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, schemaName.getCatalogName());
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
             systemSecurityMetadata.grantSchemaPrivileges(session, schemaName, privileges, grantee, grantOption);
@@ -2432,12 +2462,13 @@ public final class MetadataManager
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
 
-        metadata.grantSchemaPrivileges(session.toConnectorSession(catalogHandle), schemaName.getSchemaName(), privileges, grantee, grantOption);
+        metadata.grantSchemaPrivileges(session.toConnectorSession(catalogHandle), schemaName.getSchemaName(),
+                privileges, grantee, grantOption);
     }
 
     @Override
-    public void denySchemaPrivileges(Session session, CatalogSchemaName schemaName, Set<Privilege> privileges, TrinoPrincipal grantee)
-    {
+    public void denySchemaPrivileges(Session session, CatalogSchemaName schemaName, Set<Privilege> privileges,
+            TrinoPrincipal grantee) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, schemaName.getCatalogName());
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
             systemSecurityMetadata.denySchemaPrivileges(session, schemaName, privileges, grantee);
@@ -2446,12 +2477,13 @@ public final class MetadataManager
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
 
-        metadata.denySchemaPrivileges(session.toConnectorSession(catalogHandle), schemaName.getSchemaName(), privileges, grantee);
+        metadata.denySchemaPrivileges(session.toConnectorSession(catalogHandle), schemaName.getSchemaName(), privileges,
+                grantee);
     }
 
     @Override
-    public void revokeSchemaPrivileges(Session session, CatalogSchemaName schemaName, Set<Privilege> privileges, TrinoPrincipal grantee, boolean grantOption)
-    {
+    public void revokeSchemaPrivileges(Session session, CatalogSchemaName schemaName, Set<Privilege> privileges,
+            TrinoPrincipal grantee, boolean grantOption) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, schemaName.getCatalogName());
         if (catalogMetadata.getSecurityManagement() == SYSTEM) {
             systemSecurityMetadata.revokeSchemaPrivileges(session, schemaName, privileges, grantee, grantOption);
@@ -2460,13 +2492,13 @@ public final class MetadataManager
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
 
-        metadata.revokeSchemaPrivileges(session.toConnectorSession(catalogHandle), schemaName.getSchemaName(), privileges, grantee, grantOption);
+        metadata.revokeSchemaPrivileges(session.toConnectorSession(catalogHandle), schemaName.getSchemaName(),
+                privileges, grantee, grantOption);
     }
 
     // TODO support table redirection
     @Override
-    public List<GrantInfo> listTablePrivileges(Session session, QualifiedTablePrefix prefix)
-    {
+    public List<GrantInfo> listTablePrivileges(Session session, QualifiedTablePrefix prefix) {
         requireNonNull(prefix, "prefix is null");
 
         Optional<CatalogMetadata> catalog = getOptionalCatalogMetadata(session, prefix.getCatalogName());
@@ -2477,14 +2509,14 @@ public final class MetadataManager
             ConnectorSession connectorSession = session.toConnectorSession(catalogMetadata.getCatalogHandle());
 
             List<CatalogHandle> catalogHandles = prefix.asQualifiedObjectName()
-                    .map(qualifiedTableName -> singletonList(catalogMetadata.getCatalogHandle(session, qualifiedTableName, Optional.empty(), Optional.empty())))
+                    .map(qualifiedTableName -> singletonList(catalogMetadata.getCatalogHandle(session,
+                            qualifiedTableName, Optional.empty(), Optional.empty())))
                     .orElseGet(catalogMetadata::listCatalogHandles);
             for (CatalogHandle catalogHandle : catalogHandles) {
                 ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
                 if (catalogMetadata.getSecurityManagement() == SYSTEM) {
                     grantInfos.addAll(systemSecurityMetadata.listTablePrivileges(session, prefix));
-                }
-                else {
+                } else {
                     grantInfos.addAll(metadata.listTablePrivileges(connectorSession, prefix.asSchemaTablePrefix()));
                 }
             }
@@ -2493,27 +2525,26 @@ public final class MetadataManager
     }
 
     @Override
-    public Set<EntityPrivilege> getAllEntityKindPrivileges(String entityKind)
-    {
+    public Set<EntityPrivilege> getAllEntityKindPrivileges(String entityKind) {
         requireNonNull(entityKind, "entityKind is null");
         return systemSecurityMetadata.getAllEntityKindPrivileges(entityKind);
     }
 
     @Override
-    public void grantEntityPrivileges(Session session, EntityKindAndName entity, Set<EntityPrivilege> privileges, TrinoPrincipal grantee, boolean grantOption)
-    {
+    public void grantEntityPrivileges(Session session, EntityKindAndName entity, Set<EntityPrivilege> privileges,
+            TrinoPrincipal grantee, boolean grantOption) {
         systemSecurityMetadata.grantEntityPrivileges(session, entity, privileges, grantee, grantOption);
     }
 
     @Override
-    public void denyEntityPrivileges(Session session, EntityKindAndName entity, Set<EntityPrivilege> privileges, TrinoPrincipal grantee)
-    {
+    public void denyEntityPrivileges(Session session, EntityKindAndName entity, Set<EntityPrivilege> privileges,
+            TrinoPrincipal grantee) {
         systemSecurityMetadata.denyEntityPrivileges(session, entity, privileges, grantee);
     }
 
     @Override
-    public void revokeEntityPrivileges(Session session, EntityKindAndName entity, Set<EntityPrivilege> privileges, TrinoPrincipal grantee, boolean grantOption)
-    {
+    public void revokeEntityPrivileges(Session session, EntityKindAndName entity, Set<EntityPrivilege> privileges,
+            TrinoPrincipal grantee, boolean grantOption) {
         systemSecurityMetadata.revokeEntityPrivileges(session, entity, privileges, grantee, grantOption);
     }
 
@@ -2522,16 +2553,14 @@ public final class MetadataManager
     //
 
     @Override
-    public Collection<FunctionMetadata> listGlobalFunctions(Session session)
-    {
+    public Collection<FunctionMetadata> listGlobalFunctions(Session session) {
         return ImmutableList.<FunctionMetadata>builder()
                 .addAll(functions.listFunctions())
                 .addAll(listTableFunctions(session))
                 .build();
     }
 
-    private Collection<FunctionMetadata> listTableFunctions(Session session)
-    {
+    private Collection<FunctionMetadata> listTableFunctions(Session session) {
         ImmutableList.Builder<FunctionMetadata> functions = ImmutableList.builder();
         for (CatalogInfo catalog : listCatalogs(session)) {
             functions.addAll(tableFunctionRegistry.listTableFunctions(catalog.catalogHandle()));
@@ -2540,42 +2569,38 @@ public final class MetadataManager
     }
 
     @Override
-    public Collection<FunctionMetadata> listFunctions(Session session, CatalogSchemaName schema)
-    {
+    public Collection<FunctionMetadata> listFunctions(Session session, CatalogSchemaName schema) {
         ImmutableList.Builder<FunctionMetadata> functions = ImmutableList.builder();
         getOptionalCatalogMetadata(session, schema.getCatalogName()).ifPresent(catalogMetadata -> {
             CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
             ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
             ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
             functions.addAll(metadata.listFunctions(connectorSession, schema.getSchemaName()));
-            functions.addAll(languageFunctionManager.listFunctions(session, metadata.listLanguageFunctions(connectorSession, schema.getSchemaName())));
+            functions.addAll(languageFunctionManager.listFunctions(session,
+                    metadata.listLanguageFunctions(connectorSession, schema.getSchemaName())));
             functions.addAll(tableFunctionRegistry.listTableFunctions(catalogHandle, schema.getSchemaName()));
         });
         return functions.build();
     }
 
     @Override
-    public ResolvedFunction resolveBuiltinFunction(String name, List<TypeSignatureProvider> parameterTypes)
-    {
+    public ResolvedFunction resolveBuiltinFunction(String name, List<TypeSignatureProvider> parameterTypes) {
         return functionResolver.resolveBuiltinFunction(name, parameterTypes);
     }
 
     @Override
     public ResolvedFunction resolveOperator(OperatorType operatorType, List<? extends Type> argumentTypes)
-            throws OperatorNotFoundException
-    {
+            throws OperatorNotFoundException {
         return functionResolver.resolveOperator(operatorType, argumentTypes);
     }
 
     @Override
-    public ResolvedFunction getCoercion(OperatorType operatorType, Type fromType, Type toType)
-    {
+    public ResolvedFunction getCoercion(OperatorType operatorType, Type fromType, Type toType) {
         return functionResolver.resolveCoercion(operatorType, fromType, toType);
     }
 
     @Override
-    public ResolvedFunction getCoercion(CatalogSchemaFunctionName name, Type fromType, Type toType)
-    {
+    public ResolvedFunction getCoercion(CatalogSchemaFunctionName name, Type fromType, Type toType) {
         // coercion can only be resolved for builtin functions
         if (!isBuiltinFunctionName(name)) {
             throw new TrinoException(FUNCTION_IMPLEMENTATION_MISSING, format("%s not found", name));
@@ -2585,10 +2610,11 @@ public final class MetadataManager
     }
 
     @Override
-    public FunctionDependencyDeclaration getFunctionDependencies(Session session, CatalogHandle catalogHandle, FunctionId functionId, BoundSignature boundSignature)
-    {
+    public FunctionDependencyDeclaration getFunctionDependencies(Session session, CatalogHandle catalogHandle,
+            FunctionId functionId, BoundSignature boundSignature) {
         if (isTrinoSqlLanguageFunction(functionId)) {
-            throw new IllegalArgumentException("Function dependencies for SQL functions must be fetched directly from the language manager");
+            throw new IllegalArgumentException(
+                    "Function dependencies for SQL functions must be fetched directly from the language manager");
         }
         if (catalogHandle.equals(GlobalSystemConnector.CATALOG_HANDLE)) {
             return functions.getFunctionDependencies(functionId, boundSignature);
@@ -2599,26 +2625,26 @@ public final class MetadataManager
     }
 
     @Override
-    public Collection<CatalogFunctionMetadata> getFunctions(Session session, CatalogSchemaFunctionName name)
-    {
+    public Collection<CatalogFunctionMetadata> getFunctions(Session session, CatalogSchemaFunctionName name) {
         if (isBuiltinFunctionName(name)) {
             return getBuiltinFunctions(name.getFunctionName());
         }
 
         return getOptionalCatalogMetadata(session, name.getCatalogName())
-                .map(metadata -> getFunctions(session, metadata.getMetadata(session), metadata.getCatalogHandle(), name.getSchemaFunctionName()))
+                .map(metadata -> getFunctions(session, metadata.getMetadata(session), metadata.getCatalogHandle(),
+                        name.getSchemaFunctionName()))
                 .orElse(ImmutableList.of());
     }
 
-    private Collection<CatalogFunctionMetadata> getBuiltinFunctions(String functionName)
-    {
+    private Collection<CatalogFunctionMetadata> getBuiltinFunctions(String functionName) {
         return functions.getBuiltInFunctions(functionName).stream()
-                .map(function -> new CatalogFunctionMetadata(GlobalSystemConnector.CATALOG_HANDLE, BUILTIN_SCHEMA, function))
+                .map(function -> new CatalogFunctionMetadata(GlobalSystemConnector.CATALOG_HANDLE, BUILTIN_SCHEMA,
+                        function))
                 .collect(toImmutableList());
     }
 
-    private List<CatalogFunctionMetadata> getFunctions(Session session, ConnectorMetadata metadata, CatalogHandle catalogHandle, SchemaFunctionName name)
-    {
+    private List<CatalogFunctionMetadata> getFunctions(Session session, ConnectorMetadata metadata,
+            CatalogHandle catalogHandle, SchemaFunctionName name) {
         ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
         ImmutableList.Builder<CatalogFunctionMetadata> functions = ImmutableList.builder();
 
@@ -2627,7 +2653,8 @@ public final class MetadataManager
                 .forEach(functions::add);
 
         RunAsIdentityLoader identityLoader = owner -> {
-            CatalogSchemaFunctionName functionName = new CatalogSchemaFunctionName(catalogHandle.getCatalogName().toString(), name);
+            CatalogSchemaFunctionName functionName = new CatalogSchemaFunctionName(
+                    catalogHandle.getCatalogName().toString(), name);
 
             Optional<Identity> systemIdentity = Optional.empty();
             if (getCatalogMetadata(session, catalogHandle).getSecurityManagement() == SYSTEM) {
@@ -2635,10 +2662,12 @@ public final class MetadataManager
             }
 
             return systemIdentity.or(() -> owner.map(Identity::ofUser))
-                    .orElseThrow(() -> new TrinoException(NOT_SUPPORTED, "No identity for SECURITY DEFINER function: " + functionName));
+                    .orElseThrow(() -> new TrinoException(NOT_SUPPORTED,
+                            "No identity for SECURITY DEFINER function: " + functionName));
         };
 
-        languageFunctionManager.getFunctions(session, catalogHandle, name, metadata::getLanguageFunctions, identityLoader).stream()
+        languageFunctionManager
+                .getFunctions(session, catalogHandle, name, metadata::getLanguageFunctions, identityLoader).stream()
                 .map(function -> new CatalogFunctionMetadata(catalogHandle, name.getSchemaName(), function))
                 .forEach(functions::add);
 
@@ -2646,19 +2675,20 @@ public final class MetadataManager
     }
 
     @Override
-    public AggregationFunctionMetadata getAggregationFunctionMetadata(Session session, ResolvedFunction resolvedFunction)
-    {
+    public AggregationFunctionMetadata getAggregationFunctionMetadata(Session session,
+            ResolvedFunction resolvedFunction) {
         Signature functionSignature;
         AggregationFunctionMetadata aggregationFunctionMetadata;
         if (resolvedFunction.catalogHandle().equals(GlobalSystemConnector.CATALOG_HANDLE)) {
             functionSignature = functions.getFunctionMetadata(resolvedFunction.functionId()).getSignature();
             aggregationFunctionMetadata = functions.getAggregationFunctionMetadata(resolvedFunction.functionId());
-        }
-        else {
+        } else {
             ConnectorSession connectorSession = session.toConnectorSession(resolvedFunction.catalogHandle());
             ConnectorMetadata metadata = getMetadata(session, resolvedFunction.catalogHandle());
-            functionSignature = metadata.getFunctionMetadata(connectorSession, resolvedFunction.functionId()).getSignature();
-            aggregationFunctionMetadata = metadata.getAggregationFunctionMetadata(connectorSession, resolvedFunction.functionId());
+            functionSignature = metadata.getFunctionMetadata(connectorSession, resolvedFunction.functionId())
+                    .getSignature();
+            aggregationFunctionMetadata = metadata.getAggregationFunctionMetadata(connectorSession,
+                    resolvedFunction.functionId());
         }
 
         AggregationFunctionMetadataBuilder builder = AggregationFunctionMetadata.builder();
@@ -2667,7 +2697,8 @@ public final class MetadataManager
         }
 
         if (!aggregationFunctionMetadata.getIntermediateTypes().isEmpty()) {
-            FunctionBinding functionBinding = toFunctionBinding(resolvedFunction.functionId(), resolvedFunction.signature(), functionSignature);
+            FunctionBinding functionBinding = toFunctionBinding(resolvedFunction.functionId(),
+                    resolvedFunction.signature(), functionSignature);
             aggregationFunctionMetadata.getIntermediateTypes().stream()
                     .map(typeSignature -> applyBoundVariables(typeSignature, functionBinding))
                     .forEach(builder::intermediateType);
@@ -2677,8 +2708,7 @@ public final class MetadataManager
     }
 
     @Override
-    public Collection<LanguageFunction> getLanguageFunctions(Session session, QualifiedObjectName name)
-    {
+    public Collection<LanguageFunction> getLanguageFunctions(Session session, QualifiedObjectName name) {
         CatalogMetadata catalogMetadata = getRequiredCatalogMetadata(session, name.catalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
@@ -2687,40 +2717,41 @@ public final class MetadataManager
     }
 
     @Override
-    public boolean languageFunctionExists(Session session, QualifiedObjectName name, String signatureToken)
-    {
+    public boolean languageFunctionExists(Session session, QualifiedObjectName name, String signatureToken) {
         return getOptionalCatalogMetadata(session, name.catalogName())
                 .map(catalogMetadata -> {
                     ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
                     ConnectorSession connectorSession = session.toConnectorSession(catalogMetadata.getCatalogHandle());
-                    return metadata.languageFunctionExists(connectorSession, name.asSchemaFunctionName(), signatureToken);
+                    return metadata.languageFunctionExists(connectorSession, name.asSchemaFunctionName(),
+                            signatureToken);
                 })
                 .orElse(false);
     }
 
     @Override
-    public void createLanguageFunction(Session session, QualifiedObjectName name, LanguageFunction function, boolean replace)
-    {
+    public void createLanguageFunction(Session session, QualifiedObjectName name, LanguageFunction function,
+            boolean replace) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, name.catalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
 
-        metadata.createLanguageFunction(session.toConnectorSession(catalogHandle), name.asSchemaFunctionName(), function, replace);
+        metadata.createLanguageFunction(session.toConnectorSession(catalogHandle), name.asSchemaFunctionName(),
+                function, replace);
     }
 
     @Override
-    public void dropLanguageFunction(Session session, QualifiedObjectName name, String signatureToken)
-    {
+    public void dropLanguageFunction(Session session, QualifiedObjectName name, String signatureToken) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, name.catalogName());
         CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle();
         ConnectorMetadata metadata = catalogMetadata.getMetadata(session);
 
-        metadata.dropLanguageFunction(session.toConnectorSession(catalogHandle), name.asSchemaFunctionName(), signatureToken);
+        metadata.dropLanguageFunction(session.toConnectorSession(catalogHandle), name.asSchemaFunctionName(),
+                signatureToken);
     }
 
     @VisibleForTesting
-    public static FunctionBinding toFunctionBinding(FunctionId functionId, BoundSignature boundSignature, Signature functionSignature)
-    {
+    public static FunctionBinding toFunctionBinding(FunctionId functionId, BoundSignature boundSignature,
+            Signature functionSignature) {
         return SignatureBinder.bindFunction(
                 functionId,
                 functionSignature,
@@ -2731,78 +2762,71 @@ public final class MetadataManager
     // Helpers
     //
 
-    private Optional<CatalogMetadata> getOptionalCatalogMetadata(Session session, String catalogName)
-    {
-        Optional<CatalogMetadata> optionalCatalogMetadata = transactionManager.getOptionalCatalogMetadata(session.getRequiredTransactionId(), catalogName);
+    private Optional<CatalogMetadata> getOptionalCatalogMetadata(Session session, String catalogName) {
+        Optional<CatalogMetadata> optionalCatalogMetadata = transactionManager
+                .getOptionalCatalogMetadata(session.getRequiredTransactionId(), catalogName);
         optionalCatalogMetadata.ifPresent(catalogMetadata -> registerCatalogForQuery(session, catalogMetadata));
         return optionalCatalogMetadata;
     }
 
-    private CatalogMetadata getRequiredCatalogMetadata(Session session, String catalogName)
-    {
-        CatalogMetadata catalogMetadata = transactionManager.getRequiredCatalogMetadata(session.getRequiredTransactionId(), catalogName);
+    private CatalogMetadata getRequiredCatalogMetadata(Session session, String catalogName) {
+        CatalogMetadata catalogMetadata = transactionManager
+                .getRequiredCatalogMetadata(session.getRequiredTransactionId(), catalogName);
         registerCatalogForQuery(session, catalogMetadata);
         return catalogMetadata;
     }
 
-    private CatalogMetadata getCatalogMetadata(Session session, CatalogHandle catalogHandle)
-    {
-        CatalogMetadata catalogMetadata = transactionManager.getCatalogMetadata(session.getRequiredTransactionId(), catalogHandle);
+    private CatalogMetadata getCatalogMetadata(Session session, CatalogHandle catalogHandle) {
+        CatalogMetadata catalogMetadata = transactionManager.getCatalogMetadata(session.getRequiredTransactionId(),
+                catalogHandle);
         registerCatalogForQuery(session, catalogMetadata);
         return catalogMetadata;
     }
 
-    private CatalogMetadata getCatalogMetadataForWrite(Session session, String catalogName)
-    {
-        CatalogMetadata catalogMetadata = transactionManager.getCatalogMetadataForWrite(session.getRequiredTransactionId(), catalogName);
+    private CatalogMetadata getCatalogMetadataForWrite(Session session, String catalogName) {
+        CatalogMetadata catalogMetadata = transactionManager
+                .getCatalogMetadataForWrite(session.getRequiredTransactionId(), catalogName);
         registerCatalogForQuery(session, catalogMetadata);
         return catalogMetadata;
     }
 
-    private CatalogMetadata getCatalogMetadataForWrite(Session session, CatalogHandle catalogHandle)
-    {
-        CatalogMetadata catalogMetadata = transactionManager.getCatalogMetadataForWrite(session.getRequiredTransactionId(), catalogHandle);
+    private CatalogMetadata getCatalogMetadataForWrite(Session session, CatalogHandle catalogHandle) {
+        CatalogMetadata catalogMetadata = transactionManager
+                .getCatalogMetadataForWrite(session.getRequiredTransactionId(), catalogHandle);
         registerCatalogForQuery(session, catalogMetadata);
         return catalogMetadata;
     }
 
-    private ConnectorMetadata getMetadata(Session session, CatalogHandle catalogHandle)
-    {
+    private ConnectorMetadata getMetadata(Session session, CatalogHandle catalogHandle) {
         return getCatalogMetadata(session, catalogHandle).getMetadataFor(session, catalogHandle);
     }
 
-    private ConnectorMetadata getMetadataForWrite(Session session, CatalogHandle catalogHandle)
-    {
+    private ConnectorMetadata getMetadataForWrite(Session session, CatalogHandle catalogHandle) {
         return getCatalogMetadataForWrite(session, catalogHandle).getMetadata(session);
     }
 
-    private void registerCatalogForQuery(Session session, CatalogMetadata catalogMetadata)
-    {
+    private void registerCatalogForQuery(Session session, CatalogMetadata catalogMetadata) {
         catalogsByQueryId.computeIfAbsent(session.getQueryId(), queryId -> new QueryCatalogs(session))
                 .registerCatalog(catalogMetadata);
     }
 
     @VisibleForTesting
-    public Set<QueryId> getActiveQueryIds()
-    {
+    public Set<QueryId> getActiveQueryIds() {
         return ImmutableSet.copyOf(catalogsByQueryId.keySet());
     }
 
-    private static class QueryCatalogs
-    {
+    private static class QueryCatalogs {
         private final Session session;
         @GuardedBy("this")
         private final Map<CatalogHandle, CatalogMetadata> catalogs = new HashMap<>();
         @GuardedBy("this")
         private boolean finished;
 
-        public QueryCatalogs(Session session)
-        {
+        public QueryCatalogs(Session session) {
             this.session = requireNonNull(session, "session is null");
         }
 
-        private synchronized void registerCatalog(CatalogMetadata catalogMetadata)
-        {
+        private synchronized void registerCatalog(CatalogMetadata catalogMetadata) {
             checkState(!finished, "Query is already finished");
             if (catalogs.putIfAbsent(catalogMetadata.getCatalogHandle(), catalogMetadata) == null) {
                 ConnectorSession connectorSession = session.toConnectorSession(catalogMetadata.getCatalogHandle());
@@ -2810,8 +2834,7 @@ public final class MetadataManager
             }
         }
 
-        private void finish()
-        {
+        private void finish() {
             List<CatalogMetadata> catalogs;
             synchronized (this) {
                 checkState(!finished, "Query is already finished");
@@ -2827,8 +2850,7 @@ public final class MetadataManager
     }
 
     @Override
-    public OptionalInt getMaxWriterTasks(Session session, String catalogName)
-    {
+    public OptionalInt getMaxWriterTasks(Session session, String catalogName) {
         Optional<CatalogMetadata> catalog = getOptionalCatalogMetadata(session, catalogName);
         if (catalog.isEmpty()) {
             return OptionalInt.empty();
@@ -2840,51 +2862,51 @@ public final class MetadataManager
     }
 
     @Override
-    public boolean allowSplittingReadIntoMultipleSubQueries(Session session, TableHandle tableHandle)
-    {
+    public boolean allowSplittingReadIntoMultipleSubQueries(Session session, TableHandle tableHandle) {
         CatalogHandle catalogHandle = tableHandle.catalogHandle();
         if (catalogHandle.getType().isInternal()) {
             return false;
         }
         CatalogMetadata catalogMetadata = getCatalogMetadata(session, catalogHandle);
         ConnectorSession connectorSession = session.toConnectorSession(catalogHandle);
-        return catalogMetadata.getMetadata(session).allowSplittingReadIntoMultipleSubQueries(connectorSession, tableHandle.connectorHandle());
+        return catalogMetadata.getMetadata(session).allowSplittingReadIntoMultipleSubQueries(connectorSession,
+                tableHandle.connectorHandle());
     }
 
     @Override
-    public WriterScalingOptions getNewTableWriterScalingOptions(Session session, QualifiedObjectName tableName, Map<String, Object> tableProperties)
-    {
+    public WriterScalingOptions getNewTableWriterScalingOptions(Session session, QualifiedObjectName tableName,
+            Map<String, Object> tableProperties) {
         CatalogMetadata catalogMetadata = getCatalogMetadataForWrite(session, tableName.catalogName());
-        CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle(session, tableName, Optional.empty(), Optional.empty());
+        CatalogHandle catalogHandle = catalogMetadata.getCatalogHandle(session, tableName, Optional.empty(),
+                Optional.empty());
         ConnectorMetadata metadata = catalogMetadata.getMetadataFor(session, catalogHandle);
-        return metadata.getNewTableWriterScalingOptions(session.toConnectorSession(catalogHandle), tableName.asSchemaTableName(), tableProperties);
+        return metadata.getNewTableWriterScalingOptions(session.toConnectorSession(catalogHandle),
+                tableName.asSchemaTableName(), tableProperties);
     }
 
     @Override
-    public WriterScalingOptions getInsertWriterScalingOptions(Session session, TableHandle tableHandle)
-    {
+    public WriterScalingOptions getInsertWriterScalingOptions(Session session, TableHandle tableHandle) {
         ConnectorMetadata metadata = getMetadataForWrite(session, tableHandle.catalogHandle());
-        return metadata.getInsertWriterScalingOptions(session.toConnectorSession(tableHandle.catalogHandle()), tableHandle.connectorHandle());
+        return metadata.getInsertWriterScalingOptions(session.toConnectorSession(tableHandle.catalogHandle()),
+                tableHandle.connectorHandle());
     }
 
-    private Optional<ConnectorTableVersion> toConnectorVersion(Optional<TableVersion> version)
-    {
+    private Optional<ConnectorTableVersion> toConnectorVersion(Optional<TableVersion> version) {
         Optional<ConnectorTableVersion> connectorVersion = Optional.empty();
         if (version.isPresent()) {
-            connectorVersion = Optional.of(new ConnectorTableVersion(version.get().pointerType(), version.get().objectType(), version.get().pointer()));
+            connectorVersion = Optional.of(new ConnectorTableVersion(version.get().pointerType(),
+                    version.get().objectType(), version.get().pointer()));
         }
         return connectorVersion;
     }
 
-    private static boolean cannotExist(QualifiedTablePrefix prefix)
-    {
+    private static boolean cannotExist(QualifiedTablePrefix prefix) {
         return prefix.getCatalogName().isEmpty() ||
                 (prefix.getSchemaName().isPresent() && prefix.getSchemaName().get().isEmpty()) ||
                 (prefix.getTableName().isPresent() && prefix.getTableName().get().isEmpty());
     }
 
-    private static boolean cannotExist(QualifiedObjectName name)
-    {
+    private static boolean cannotExist(QualifiedObjectName name) {
         return name.catalogName().isEmpty() || name.schemaName().isEmpty() || name.objectName().isEmpty();
     }
 }

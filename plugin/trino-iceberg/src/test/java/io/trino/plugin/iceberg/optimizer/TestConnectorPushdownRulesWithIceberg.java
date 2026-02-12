@@ -82,367 +82,428 @@ import static java.lang.String.format;
 import static java.util.Arrays.asList;
 
 public class TestConnectorPushdownRulesWithIceberg
-        extends BaseRuleTest
-{
-    private static final TestingFunctionResolution FUNCTIONS = new TestingFunctionResolution();
-    private static final ResolvedFunction ADD_BIGINT = FUNCTIONS.resolveOperator(OperatorType.ADD, ImmutableList.of(BIGINT, BIGINT));
-    private static final ResolvedFunction NEGATION_BIGINT = FUNCTIONS.resolveOperator(OperatorType.NEGATION, ImmutableList.of(BIGINT));
+                extends BaseRuleTest {
+        private static final TestingFunctionResolution FUNCTIONS = new TestingFunctionResolution();
+        private static final ResolvedFunction ADD_BIGINT = FUNCTIONS.resolveOperator(OperatorType.ADD,
+                        ImmutableList.of(BIGINT, BIGINT));
+        private static final ResolvedFunction NEGATION_BIGINT = FUNCTIONS.resolveOperator(OperatorType.NEGATION,
+                        ImmutableList.of(BIGINT));
 
-    private static final String SCHEMA_NAME = "test_schema";
+        private static final String SCHEMA_NAME = "test_schema";
 
-    private static final Type ROW_TYPE = RowType.from(asList(field("a", BIGINT), field("b", BIGINT)));
+        private static final Type ROW_TYPE = RowType.from(asList(field("a", BIGINT), field("b", BIGINT)));
 
-    private File baseDir;
-    private HiveMetastore metastore;
-    private CatalogHandle catalogHandle;
+        private File baseDir;
+        private HiveMetastore metastore;
+        private CatalogHandle catalogHandle;
 
-    private static final Session ICEBERG_SESSION = testSessionBuilder()
-            .setCatalog(TEST_CATALOG_NAME)
-            .setSchema(SCHEMA_NAME)
-            .build();
+        private static final Session ICEBERG_SESSION = testSessionBuilder()
+                        .setCatalog(TEST_CATALOG_NAME)
+                        .setSchema(SCHEMA_NAME)
+                        .build();
 
-    @Override
-    protected Optional<PlanTester> createPlanTester()
-    {
-        try {
-            baseDir = Files.createTempDirectory("metastore").toFile();
+        @Override
+        protected Optional<PlanTester> createPlanTester() {
+                try {
+                        baseDir = Files.createTempDirectory("metastore").toFile();
+                } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                }
+                PlanTester planTester = PlanTester.create(ICEBERG_SESSION);
+
+                InternalFunctionBundle.InternalFunctionBundleBuilder functions = InternalFunctionBundle.builder();
+                new IcebergPlugin().getFunctions().forEach(functions::functions);
+                planTester.addFunctions(functions.build());
+
+                planTester.createCatalog(
+                                TEST_CATALOG_NAME,
+                                new TestingIcebergConnectorFactory(baseDir.toPath()),
+                                ImmutableMap.of());
+                catalogHandle = planTester.getCatalogHandle(TEST_CATALOG_NAME);
+
+                metastore = ((IcebergConnector) planTester.getConnector(TEST_CATALOG_NAME)).getInjector()
+                                .getInstance(HiveMetastoreFactory.class)
+                                .createMetastore(Optional.empty());
+                Database database = Database.builder()
+                                .setDatabaseName(SCHEMA_NAME)
+                                .setOwnerName(Optional.of("public"))
+                                .setOwnerType(Optional.of(PrincipalType.ROLE))
+                                .build();
+
+                metastore.createDatabase(database);
+
+                return Optional.of(planTester);
         }
-        catch (IOException e) {
-            throw new UncheckedIOException(e);
+
+        @Test
+        public void testProjectionPushdown() {
+                String tableName = "projection_test";
+                PushProjectionIntoTableScan pushProjectionIntoTableScan = new PushProjectionIntoTableScan(
+                                tester().getPlannerContext(),
+                                new ScalarStatsCalculator(tester().getPlannerContext()));
+
+                tester().getPlanTester().executeStatement(format(
+                                "CREATE TABLE  %s (struct_of_int) AS " +
+                                                "SELECT cast(row(5, 6) as row(a bigint, b bigint)) as struct_of_int where false",
+                                tableName));
+
+                Type baseType = ROW_TYPE;
+
+                IcebergColumnHandle partialColumn = new IcebergColumnHandle(
+                                new ColumnIdentity(3, "struct_of_int", STRUCT,
+                                                ImmutableList.of(primitiveColumnIdentity(1, "a"),
+                                                                primitiveColumnIdentity(2, "b"))),
+                                baseType,
+                                ImmutableList.of(1),
+                                BIGINT,
+                                true,
+                                Optional.empty());
+
+                IcebergTableHandle icebergTable = new IcebergTableHandle(
+                                CatalogHandle.fromId("iceberg:NORMAL:v12345"),
+                                SCHEMA_NAME,
+                                tableName,
+                                DATA,
+                                Optional.of(1L),
+                                "",
+                                Optional.of(""),
+                                1,
+                                TupleDomain.all(),
+                                TupleDomain.all(),
+                                OptionalLong.empty(),
+                                ImmutableSet.of(),
+                                Optional.empty(),
+                                "",
+                                ImmutableMap.of(),
+                                false,
+                                Optional.empty(),
+                                ImmutableSet.of(),
+                                Optional.of(false),
+                                false);
+                TableHandle table = new TableHandle(catalogHandle, icebergTable, new HiveTransactionHandle(false));
+
+                IcebergColumnHandle fullColumn = partialColumn.getBaseColumn();
+
+                // Test projected columns pushdown to IcebergTableHandle in case of full column
+                // references
+                tester().assertThat(pushProjectionIntoTableScan)
+                                .on(p -> p.project(
+                                                Assignments.of(p.symbol("struct_of_int", baseType),
+                                                                p.symbol("struct_of_int", baseType)
+                                                                                .toSymbolReference()),
+                                                p.tableScan(
+                                                                table,
+                                                                ImmutableList.of(p.symbol("struct_of_int", baseType)),
+                                                                ImmutableMap.of(p.symbol("struct_of_int", baseType),
+                                                                                fullColumn))))
+                                .matches(
+                                                project(
+                                                                ImmutableMap.of("expr",
+                                                                                expression(new Reference(INTEGER,
+                                                                                                "col"))),
+                                                                tableScan(
+                                                                                icebergTable.withProjectedColumns(
+                                                                                                ImmutableSet.of(fullColumn))::equals,
+                                                                                TupleDomain.all(),
+                                                                                ImmutableMap.of("col",
+                                                                                                fullColumn::equals))));
+
+                // Rule should return Optional.empty after projected ColumnHandles have been
+                // added to IcebergTableHandle
+                tester().assertThat(pushProjectionIntoTableScan)
+                                .on(p -> p.project(
+                                                Assignments.of(p.symbol("struct_of_int", baseType),
+                                                                p.symbol("struct_of_int", baseType)
+                                                                                .toSymbolReference()),
+                                                p.tableScan(
+                                                                new TableHandle(
+                                                                                catalogHandle,
+                                                                                icebergTable.withProjectedColumns(
+                                                                                                ImmutableSet.of(fullColumn)),
+                                                                                new HiveTransactionHandle(false)),
+                                                                ImmutableList.of(p.symbol("struct_of_int", baseType)),
+                                                                ImmutableMap.of(p.symbol("struct_of_int", baseType),
+                                                                                fullColumn))))
+                                .doesNotFire();
+
+                // Test Dereference pushdown
+                tester().assertThat(pushProjectionIntoTableScan)
+                                .on(p -> p.project(
+                                                Assignments.of(
+                                                                p.symbol("expr_deref", BIGINT),
+                                                                new FieldReference(
+                                                                                p.symbol("struct_of_int", baseType)
+                                                                                                .toSymbolReference(),
+                                                                                0)),
+                                                p.tableScan(
+                                                                table,
+                                                                ImmutableList.of(p.symbol("struct_of_int", baseType)),
+                                                                ImmutableMap.of(p.symbol("struct_of_int", baseType),
+                                                                                fullColumn))))
+                                .matches(project(
+                                                ImmutableMap.of("expr_deref",
+                                                                expression(new Reference(BIGINT, "struct_of_int#a"))),
+                                                tableScan(
+                                                                icebergTable.withProjectedColumns(
+                                                                                ImmutableSet.of(partialColumn))::equals,
+                                                                TupleDomain.all(),
+                                                                ImmutableMap.of("struct_of_int#a",
+                                                                                partialColumn::equals))));
+
+                metastore.dropTable(SCHEMA_NAME, tableName, true);
         }
-        PlanTester planTester = PlanTester.create(ICEBERG_SESSION);
 
-        InternalFunctionBundle.InternalFunctionBundleBuilder functions = InternalFunctionBundle.builder();
-        new IcebergPlugin().getFunctions().forEach(functions::functions);
-        planTester.addFunctions(functions.build());
+        @Test
+        public void testPredicatePushdown() {
+                String tableName = "predicate_test";
+                tester().getPlanTester().executeStatement(format("CREATE TABLE %s (a, b) AS SELECT 5, 6", tableName));
+                long snapshotId = ((IcebergTableHandle) tester().getPlanTester()
+                                .getTableHandle(TEST_CATALOG_NAME, SCHEMA_NAME, tableName).connectorHandle())
+                                .getSnapshotId().orElseThrow();
 
-        planTester.createCatalog(
-                TEST_CATALOG_NAME,
-                new TestingIcebergConnectorFactory(baseDir.toPath()),
-                ImmutableMap.of());
-        catalogHandle = planTester.getCatalogHandle(TEST_CATALOG_NAME);
+                PushPredicateIntoTableScan pushPredicateIntoTableScan = new PushPredicateIntoTableScan(
+                                tester().getPlannerContext(), false);
 
-        metastore = ((IcebergConnector) planTester.getConnector(TEST_CATALOG_NAME)).getInjector()
-                .getInstance(HiveMetastoreFactory.class)
-                .createMetastore(Optional.empty());
-        Database database = Database.builder()
-                .setDatabaseName(SCHEMA_NAME)
-                .setOwnerName(Optional.of("public"))
-                .setOwnerType(Optional.of(PrincipalType.ROLE))
-                .build();
-
-        metastore.createDatabase(database);
-
-        return Optional.of(planTester);
-    }
-
-    @Test
-    public void testProjectionPushdown()
-    {
-        String tableName = "projection_test";
-        PushProjectionIntoTableScan pushProjectionIntoTableScan = new PushProjectionIntoTableScan(
-                tester().getPlannerContext(),
-                new ScalarStatsCalculator(tester().getPlannerContext()));
-
-        tester().getPlanTester().executeStatement(format(
-                "CREATE TABLE  %s (struct_of_int) AS " +
-                        "SELECT cast(row(5, 6) as row(a bigint, b bigint)) as struct_of_int where false",
-                tableName));
-
-        Type baseType = ROW_TYPE;
-
-        IcebergColumnHandle partialColumn = new IcebergColumnHandle(
-                new ColumnIdentity(3, "struct_of_int", STRUCT, ImmutableList.of(primitiveColumnIdentity(1, "a"), primitiveColumnIdentity(2, "b"))),
-                baseType,
-                ImmutableList.of(1),
-                BIGINT,
-                true,
-                Optional.empty());
-
-        IcebergTableHandle icebergTable = new IcebergTableHandle(
-                CatalogHandle.fromId("iceberg:NORMAL:v12345"),
-                SCHEMA_NAME,
-                tableName,
-                DATA,
-                Optional.of(1L),
-                "",
-                Optional.of(""),
-                1,
-                TupleDomain.all(),
-                TupleDomain.all(),
-                OptionalLong.empty(),
-                ImmutableSet.of(),
-                Optional.empty(),
-                "",
-                ImmutableMap.of(),
-                false,
-                Optional.empty(),
-                ImmutableSet.of(),
-                Optional.of(false));
-        TableHandle table = new TableHandle(catalogHandle, icebergTable, new HiveTransactionHandle(false));
-
-        IcebergColumnHandle fullColumn = partialColumn.getBaseColumn();
-
-        // Test projected columns pushdown to IcebergTableHandle in case of full column references
-        tester().assertThat(pushProjectionIntoTableScan)
-                .on(p ->
-                        p.project(
-                                Assignments.of(p.symbol("struct_of_int", baseType), p.symbol("struct_of_int", baseType).toSymbolReference()),
-                                p.tableScan(
-                                        table,
-                                        ImmutableList.of(p.symbol("struct_of_int", baseType)),
-                                        ImmutableMap.of(p.symbol("struct_of_int", baseType), fullColumn))))
-                .matches(
-                        project(
-                                ImmutableMap.of("expr", expression(new Reference(INTEGER, "col"))),
-                                tableScan(
-                                        icebergTable.withProjectedColumns(ImmutableSet.of(fullColumn))::equals,
-                                        TupleDomain.all(),
-                                        ImmutableMap.of("col", fullColumn::equals))));
-
-        // Rule should return Optional.empty after projected ColumnHandles have been added to IcebergTableHandle
-        tester().assertThat(pushProjectionIntoTableScan)
-                .on(p ->
-                        p.project(
-                                Assignments.of(p.symbol("struct_of_int", baseType), p.symbol("struct_of_int", baseType).toSymbolReference()),
-                                p.tableScan(
-                                        new TableHandle(
-                                                catalogHandle,
-                                                icebergTable.withProjectedColumns(ImmutableSet.of(fullColumn)),
-                                                new HiveTransactionHandle(false)),
-                                        ImmutableList.of(p.symbol("struct_of_int", baseType)),
-                                        ImmutableMap.of(p.symbol("struct_of_int", baseType), fullColumn))))
-                .doesNotFire();
-
-        // Test Dereference pushdown
-        tester().assertThat(pushProjectionIntoTableScan)
-                .on(p ->
-                        p.project(
-                                Assignments.of(
-                                        p.symbol("expr_deref", BIGINT), new FieldReference(p.symbol("struct_of_int", baseType).toSymbolReference(), 0)),
-                                p.tableScan(
-                                        table,
-                                        ImmutableList.of(p.symbol("struct_of_int", baseType)),
-                                        ImmutableMap.of(p.symbol("struct_of_int", baseType), fullColumn))))
-                .matches(project(
-                        ImmutableMap.of("expr_deref", expression(new Reference(BIGINT, "struct_of_int#a"))),
-                        tableScan(
-                                icebergTable.withProjectedColumns(ImmutableSet.of(partialColumn))::equals,
+                IcebergTableHandle icebergTable = new IcebergTableHandle(
+                                CatalogHandle.fromId("iceberg:NORMAL:v12345"),
+                                SCHEMA_NAME,
+                                tableName,
+                                DATA,
+                                Optional.of(snapshotId),
+                                "",
+                                Optional.of(""),
+                                1,
                                 TupleDomain.all(),
-                                ImmutableMap.of("struct_of_int#a", partialColumn::equals))));
-
-        metastore.dropTable(SCHEMA_NAME, tableName, true);
-    }
-
-    @Test
-    public void testPredicatePushdown()
-    {
-        String tableName = "predicate_test";
-        tester().getPlanTester().executeStatement(format("CREATE TABLE %s (a, b) AS SELECT 5, 6", tableName));
-        long snapshotId = ((IcebergTableHandle) tester().getPlanTester().getTableHandle(TEST_CATALOG_NAME, SCHEMA_NAME, tableName).connectorHandle()).getSnapshotId().orElseThrow();
-
-        PushPredicateIntoTableScan pushPredicateIntoTableScan = new PushPredicateIntoTableScan(tester().getPlannerContext(), false);
-
-        IcebergTableHandle icebergTable = new IcebergTableHandle(
-                CatalogHandle.fromId("iceberg:NORMAL:v12345"),
-                SCHEMA_NAME,
-                tableName,
-                DATA,
-                Optional.of(snapshotId),
-                "",
-                Optional.of(""),
-                1,
-                TupleDomain.all(),
-                TupleDomain.all(),
-                OptionalLong.empty(),
-                ImmutableSet.of(),
-                Optional.empty(),
-                "",
-                ImmutableMap.of(),
-                false,
-                Optional.empty(),
-                ImmutableSet.of(),
-                Optional.of(false));
-        TableHandle table = new TableHandle(catalogHandle, icebergTable, new HiveTransactionHandle(false));
-
-        IcebergColumnHandle column = new IcebergColumnHandle(primitiveColumnIdentity(1, "a"), INTEGER, ImmutableList.of(), INTEGER, true, Optional.empty());
-
-        tester().assertThat(pushPredicateIntoTableScan)
-                .on(p ->
-                        p.filter(
-                                new Comparison(EQUAL, new Reference(INTEGER, "a"), new Constant(INTEGER, 5L)),
-                                p.tableScan(
-                                        table,
-                                        ImmutableList.of(p.symbol("a", INTEGER)),
-                                        ImmutableMap.of(p.symbol("a", INTEGER), column))))
-                .matches(filter(
-                        new Comparison(EQUAL, new Reference(INTEGER, "a"), new Constant(INTEGER, 5L)),
-                        tableScan(
-                                tableHandle -> ((IcebergTableHandle) tableHandle).getUnenforcedPredicate().getDomains().get()
-                                        .equals(ImmutableMap.of(column, Domain.singleValue(INTEGER, 5L))),
                                 TupleDomain.all(),
-                                ImmutableMap.of("a", column::equals))));
+                                OptionalLong.empty(),
+                                ImmutableSet.of(),
+                                Optional.empty(),
+                                "",
+                                ImmutableMap.of(),
+                                false,
+                                Optional.empty(),
+                                ImmutableSet.of(),
+                                Optional.of(false),
+                                false);
+                TableHandle table = new TableHandle(catalogHandle, icebergTable, new HiveTransactionHandle(false));
 
-        metastore.dropTable(SCHEMA_NAME, tableName, true);
-    }
+                IcebergColumnHandle column = new IcebergColumnHandle(primitiveColumnIdentity(1, "a"), INTEGER,
+                                ImmutableList.of(), INTEGER, true, Optional.empty());
 
-    @Test
-    public void testColumnPruningProjectionPushdown()
-    {
-        String tableName = "column_pruning_projection_test";
-        tester().getPlanTester().executeStatement(format("CREATE TABLE %s (a, b) AS SELECT 5, 6", tableName));
+                tester().assertThat(pushPredicateIntoTableScan)
+                                .on(p -> p.filter(
+                                                new Comparison(EQUAL, new Reference(INTEGER, "a"),
+                                                                new Constant(INTEGER, 5L)),
+                                                p.tableScan(
+                                                                table,
+                                                                ImmutableList.of(p.symbol("a", INTEGER)),
+                                                                ImmutableMap.of(p.symbol("a", INTEGER), column))))
+                                .matches(filter(
+                                                new Comparison(EQUAL, new Reference(INTEGER, "a"),
+                                                                new Constant(INTEGER, 5L)),
+                                                tableScan(
+                                                                tableHandle -> ((IcebergTableHandle) tableHandle)
+                                                                                .getUnenforcedPredicate().getDomains()
+                                                                                .get()
+                                                                                .equals(ImmutableMap.of(column,
+                                                                                                Domain.singleValue(
+                                                                                                                INTEGER,
+                                                                                                                5L))),
+                                                                TupleDomain.all(),
+                                                                ImmutableMap.of("a", column::equals))));
 
-        PruneTableScanColumns pruneTableScanColumns = new PruneTableScanColumns(tester().getMetadata());
-
-        IcebergTableHandle icebergTable = new IcebergTableHandle(
-                CatalogHandle.fromId("iceberg:NORMAL:v12345"),
-                SCHEMA_NAME,
-                tableName,
-                DATA,
-                Optional.empty(),
-                "",
-                Optional.of(""),
-                1,
-                TupleDomain.all(),
-                TupleDomain.all(),
-                OptionalLong.empty(),
-                ImmutableSet.of(),
-                Optional.empty(),
-                "",
-                ImmutableMap.of(),
-                false,
-                Optional.empty(),
-                ImmutableSet.of(),
-                Optional.of(false));
-        TableHandle table = new TableHandle(catalogHandle, icebergTable, new HiveTransactionHandle(false));
-
-        IcebergColumnHandle columnA = new IcebergColumnHandle(primitiveColumnIdentity(0, "a"), INTEGER, ImmutableList.of(), INTEGER, true, Optional.empty());
-        IcebergColumnHandle columnB = new IcebergColumnHandle(primitiveColumnIdentity(1, "b"), INTEGER, ImmutableList.of(), INTEGER, true, Optional.empty());
-
-        tester().assertThat(pruneTableScanColumns)
-                .on(p -> {
-                    Symbol symbolA = p.symbol("a", INTEGER);
-                    Symbol symbolB = p.symbol("b", INTEGER);
-                    return p.project(
-                            Assignments.of(p.symbol("x", INTEGER), symbolA.toSymbolReference()),
-                            p.tableScan(
-                                    table,
-                                    ImmutableList.of(symbolA, symbolB),
-                                    ImmutableMap.of(
-                                            symbolA, columnA,
-                                            symbolB, columnB)));
-                })
-                .matches(
-                        strictProject(
-                                ImmutableMap.of("expr", expression(new Reference(INTEGER, "COLA"))),
-                                tableScan(
-                                        icebergTable.withProjectedColumns(ImmutableSet.of(columnA))::equals,
-                                        TupleDomain.all(),
-                                        ImmutableMap.of("COLA", columnA::equals))));
-
-        metastore.dropTable(SCHEMA_NAME, tableName, true);
-    }
-
-    @Test
-    public void testPushdownWithDuplicateExpressions()
-    {
-        String tableName = "duplicate_expressions";
-        tester().getPlanTester().executeStatement(format(
-                "CREATE TABLE  %s (struct_of_bigint, just_bigint) AS SELECT cast(row(5, 6) AS row(a bigint, b bigint)) AS struct_of_int, 5 AS just_bigint WHERE false",
-                tableName));
-
-        PushProjectionIntoTableScan pushProjectionIntoTableScan = new PushProjectionIntoTableScan(
-                tester().getPlannerContext(),
-                new ScalarStatsCalculator(tester().getPlannerContext()));
-
-        IcebergTableHandle icebergTable = new IcebergTableHandle(
-                CatalogHandle.fromId("iceberg:NORMAL:v12345"),
-                SCHEMA_NAME,
-                tableName,
-                DATA,
-                Optional.of(1L),
-                "",
-                Optional.of(""),
-                1,
-                TupleDomain.all(),
-                TupleDomain.all(),
-                OptionalLong.empty(),
-                ImmutableSet.of(),
-                Optional.empty(),
-                "",
-                ImmutableMap.of(),
-                false,
-                Optional.empty(),
-                ImmutableSet.of(),
-                Optional.of(false));
-        TableHandle table = new TableHandle(catalogHandle, icebergTable, new HiveTransactionHandle(false));
-
-        IcebergColumnHandle bigintColumn = new IcebergColumnHandle(primitiveColumnIdentity(1, "just_bigint"), BIGINT, ImmutableList.of(), BIGINT, true, Optional.empty());
-        IcebergColumnHandle partialColumn = new IcebergColumnHandle(
-                new ColumnIdentity(3, "struct_of_bigint", STRUCT, ImmutableList.of(primitiveColumnIdentity(1, "a"), primitiveColumnIdentity(2, "b"))),
-                ROW_TYPE,
-                ImmutableList.of(1),
-                BIGINT,
-                true,
-                Optional.empty());
-
-        // Test projection pushdown with duplicate column references
-        tester().assertThat(pushProjectionIntoTableScan)
-                .on(p -> {
-                    Reference column = p.symbol("just_bigint", BIGINT).toSymbolReference();
-                    Expression negation = new Call(NEGATION_BIGINT, ImmutableList.of(column));
-                    return p.project(
-                            Assignments.of(
-                                    // The column reference is part of both the assignments
-                                    p.symbol("column_ref", BIGINT), column,
-                                    p.symbol("negated_column_ref", BIGINT), negation),
-                            p.tableScan(
-                                    table,
-                                    ImmutableList.of(p.symbol("just_bigint", BIGINT)),
-                                    ImmutableMap.of(p.symbol("just_bigint", BIGINT), bigintColumn)));
-                })
-                .matches(project(
-                        ImmutableMap.of(
-                                "column_ref", expression(new Reference(BIGINT, "just_bigint_0")),
-                                "negated_column_ref", expression(new Call(NEGATION_BIGINT, ImmutableList.of(new Reference(BIGINT, "just_bigint_0"))))),
-                        tableScan(
-                                icebergTable.withProjectedColumns(ImmutableSet.of(bigintColumn))::equals,
-                                TupleDomain.all(),
-                                ImmutableMap.of("just_bigint_0", bigintColumn::equals))));
-
-        // Test Dereference pushdown
-        tester().assertThat(pushProjectionIntoTableScan)
-                .on(p -> {
-                    FieldReference fieldReference = new FieldReference(p.symbol("struct_of_bigint", ROW_TYPE).toSymbolReference(), 0);
-                    Expression sum = new Call(ADD_BIGINT, ImmutableList.of(fieldReference, new Constant(BIGINT, 2L)));
-                    return p.project(
-                            Assignments.of(
-                                    // The subscript expression instance is part of both the assignments
-                                    p.symbol("expr_deref", BIGINT), fieldReference,
-                                    p.symbol("expr_deref_2", BIGINT), sum),
-                            p.tableScan(
-                                    table,
-                                    ImmutableList.of(p.symbol("struct_of_bigint", ROW_TYPE)),
-                                    ImmutableMap.of(p.symbol("struct_of_bigint", ROW_TYPE), partialColumn.getBaseColumn())));
-                })
-                .matches(project(
-                        ImmutableMap.of(
-                                "expr_deref", expression(new Reference(BIGINT, "struct_of_bigint#a")),
-                                "expr_deref_2", expression(new Call(ADD_BIGINT, ImmutableList.of(new Reference(BIGINT, "struct_of_bigint#a"), new Constant(BIGINT, 2L))))),
-                        tableScan(
-                                icebergTable.withProjectedColumns(ImmutableSet.of(partialColumn))::equals,
-                                TupleDomain.all(),
-                                ImmutableMap.of("struct_of_bigint#a", partialColumn::equals))));
-
-        metastore.dropTable(SCHEMA_NAME, tableName, true);
-    }
-
-    @AfterAll
-    public void cleanup()
-            throws IOException
-    {
-        if (baseDir != null) {
-            deleteRecursively(baseDir.toPath(), ALLOW_INSECURE);
+                metastore.dropTable(SCHEMA_NAME, tableName, true);
         }
-    }
+
+        @Test
+        public void testColumnPruningProjectionPushdown() {
+                String tableName = "column_pruning_projection_test";
+                tester().getPlanTester().executeStatement(format("CREATE TABLE %s (a, b) AS SELECT 5, 6", tableName));
+
+                PruneTableScanColumns pruneTableScanColumns = new PruneTableScanColumns(tester().getMetadata());
+
+                IcebergTableHandle icebergTable = new IcebergTableHandle(
+                                CatalogHandle.fromId("iceberg:NORMAL:v12345"),
+                                SCHEMA_NAME,
+                                tableName,
+                                DATA,
+                                Optional.empty(),
+                                "",
+                                Optional.of(""),
+                                1,
+                                TupleDomain.all(),
+                                TupleDomain.all(),
+                                OptionalLong.empty(),
+                                ImmutableSet.of(),
+                                Optional.empty(),
+                                "",
+                                ImmutableMap.of(),
+                                false,
+                                Optional.empty(),
+                                ImmutableSet.of(),
+                                Optional.of(false),
+                                false);
+                TableHandle table = new TableHandle(catalogHandle, icebergTable, new HiveTransactionHandle(false));
+
+                IcebergColumnHandle columnA = new IcebergColumnHandle(primitiveColumnIdentity(0, "a"), INTEGER,
+                                ImmutableList.of(), INTEGER, true, Optional.empty());
+                IcebergColumnHandle columnB = new IcebergColumnHandle(primitiveColumnIdentity(1, "b"), INTEGER,
+                                ImmutableList.of(), INTEGER, true, Optional.empty());
+
+                tester().assertThat(pruneTableScanColumns)
+                                .on(p -> {
+                                        Symbol symbolA = p.symbol("a", INTEGER);
+                                        Symbol symbolB = p.symbol("b", INTEGER);
+                                        return p.project(
+                                                        Assignments.of(p.symbol("x", INTEGER),
+                                                                        symbolA.toSymbolReference()),
+                                                        p.tableScan(
+                                                                        table,
+                                                                        ImmutableList.of(symbolA, symbolB),
+                                                                        ImmutableMap.of(
+                                                                                        symbolA, columnA,
+                                                                                        symbolB, columnB)));
+                                })
+                                .matches(
+                                                strictProject(
+                                                                ImmutableMap.of("expr",
+                                                                                expression(new Reference(INTEGER,
+                                                                                                "COLA"))),
+                                                                tableScan(
+                                                                                icebergTable.withProjectedColumns(
+                                                                                                ImmutableSet.of(columnA))::equals,
+                                                                                TupleDomain.all(),
+                                                                                ImmutableMap.of("COLA",
+                                                                                                columnA::equals))));
+
+                metastore.dropTable(SCHEMA_NAME, tableName, true);
+        }
+
+        @Test
+        public void testPushdownWithDuplicateExpressions() {
+                String tableName = "duplicate_expressions";
+                tester().getPlanTester().executeStatement(format(
+                                "CREATE TABLE  %s (struct_of_bigint, just_bigint) AS SELECT cast(row(5, 6) AS row(a bigint, b bigint)) AS struct_of_int, 5 AS just_bigint WHERE false",
+                                tableName));
+
+                PushProjectionIntoTableScan pushProjectionIntoTableScan = new PushProjectionIntoTableScan(
+                                tester().getPlannerContext(),
+                                new ScalarStatsCalculator(tester().getPlannerContext()));
+
+                IcebergTableHandle icebergTable = new IcebergTableHandle(
+                                CatalogHandle.fromId("iceberg:NORMAL:v12345"),
+                                SCHEMA_NAME,
+                                tableName,
+                                DATA,
+                                Optional.of(1L),
+                                "",
+                                Optional.of(""),
+                                1,
+                                TupleDomain.all(),
+                                TupleDomain.all(),
+                                OptionalLong.empty(),
+                                ImmutableSet.of(),
+                                Optional.empty(),
+                                "",
+                                ImmutableMap.of(),
+                                false,
+                                Optional.empty(),
+                                ImmutableSet.of(),
+                                Optional.of(false),
+                                false);
+                TableHandle table = new TableHandle(catalogHandle, icebergTable, new HiveTransactionHandle(false));
+
+                IcebergColumnHandle bigintColumn = new IcebergColumnHandle(primitiveColumnIdentity(1, "just_bigint"),
+                                BIGINT, ImmutableList.of(), BIGINT, true, Optional.empty());
+                IcebergColumnHandle partialColumn = new IcebergColumnHandle(
+                                new ColumnIdentity(3, "struct_of_bigint", STRUCT,
+                                                ImmutableList.of(primitiveColumnIdentity(1, "a"),
+                                                                primitiveColumnIdentity(2, "b"))),
+                                ROW_TYPE,
+                                ImmutableList.of(1),
+                                BIGINT,
+                                true,
+                                Optional.empty());
+
+                // Test projection pushdown with duplicate column references
+                tester().assertThat(pushProjectionIntoTableScan)
+                                .on(p -> {
+                                        Reference column = p.symbol("just_bigint", BIGINT).toSymbolReference();
+                                        Expression negation = new Call(NEGATION_BIGINT, ImmutableList.of(column));
+                                        return p.project(
+                                                        Assignments.of(
+                                                                        // The column reference is part of both the
+                                                                        // assignments
+                                                                        p.symbol("column_ref", BIGINT), column,
+                                                                        p.symbol("negated_column_ref", BIGINT),
+                                                                        negation),
+                                                        p.tableScan(
+                                                                        table,
+                                                                        ImmutableList.of(p.symbol("just_bigint",
+                                                                                        BIGINT)),
+                                                                        ImmutableMap.of(p.symbol("just_bigint", BIGINT),
+                                                                                        bigintColumn)));
+                                })
+                                .matches(project(
+                                                ImmutableMap.of(
+                                                                "column_ref",
+                                                                expression(new Reference(BIGINT, "just_bigint_0")),
+                                                                "negated_column_ref",
+                                                                expression(new Call(NEGATION_BIGINT,
+                                                                                ImmutableList.of(new Reference(BIGINT,
+                                                                                                "just_bigint_0"))))),
+                                                tableScan(
+                                                                icebergTable.withProjectedColumns(
+                                                                                ImmutableSet.of(bigintColumn))::equals,
+                                                                TupleDomain.all(),
+                                                                ImmutableMap.of("just_bigint_0",
+                                                                                bigintColumn::equals))));
+
+                // Test Dereference pushdown
+                tester().assertThat(pushProjectionIntoTableScan)
+                                .on(p -> {
+                                        FieldReference fieldReference = new FieldReference(
+                                                        p.symbol("struct_of_bigint", ROW_TYPE).toSymbolReference(), 0);
+                                        Expression sum = new Call(ADD_BIGINT,
+                                                        ImmutableList.of(fieldReference, new Constant(BIGINT, 2L)));
+                                        return p.project(
+                                                        Assignments.of(
+                                                                        // The subscript expression instance is part of
+                                                                        // both the assignments
+                                                                        p.symbol("expr_deref", BIGINT), fieldReference,
+                                                                        p.symbol("expr_deref_2", BIGINT), sum),
+                                                        p.tableScan(
+                                                                        table,
+                                                                        ImmutableList.of(p.symbol("struct_of_bigint",
+                                                                                        ROW_TYPE)),
+                                                                        ImmutableMap.of(p.symbol("struct_of_bigint",
+                                                                                        ROW_TYPE),
+                                                                                        partialColumn.getBaseColumn())));
+                                })
+                                .matches(project(
+                                                ImmutableMap.of(
+                                                                "expr_deref",
+                                                                expression(new Reference(BIGINT, "struct_of_bigint#a")),
+                                                                "expr_deref_2",
+                                                                expression(new Call(ADD_BIGINT, ImmutableList.of(
+                                                                                new Reference(BIGINT,
+                                                                                                "struct_of_bigint#a"),
+                                                                                new Constant(BIGINT, 2L))))),
+                                                tableScan(
+                                                                icebergTable.withProjectedColumns(
+                                                                                ImmutableSet.of(partialColumn))::equals,
+                                                                TupleDomain.all(),
+                                                                ImmutableMap.of("struct_of_bigint#a",
+                                                                                partialColumn::equals))));
+
+                metastore.dropTable(SCHEMA_NAME, tableName, true);
+        }
+
+        @AfterAll
+        public void cleanup()
+                        throws IOException {
+                if (baseDir != null) {
+                        deleteRecursively(baseDir.toPath(), ALLOW_INSECURE);
+                }
+        }
 }

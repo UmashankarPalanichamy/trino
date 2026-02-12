@@ -62,8 +62,7 @@ import static java.util.Locale.ENGLISH;
 import static java.util.Objects.requireNonNull;
 
 public final class IcebergSessionProperties
-        implements SessionPropertiesProvider
-{
+        implements SessionPropertiesProvider {
     public static final String SPLIT_SIZE = "experimental_split_size";
     private static final String COMPRESSION_CODEC = "compression_codec";
     private static final String USE_FILE_SIZE_FROM_METADATA = "use_file_size_from_metadata";
@@ -109,6 +108,7 @@ public final class IcebergSessionProperties
     private static final String QUERY_PARTITION_FILTER_REQUIRED = "query_partition_filter_required";
     private static final String QUERY_PARTITION_FILTER_REQUIRED_SCHEMAS = "query_partition_filter_required_schemas";
     private static final String INCREMENTAL_REFRESH_ENABLED = "incremental_refresh_enabled";
+    private static final String FILE_LIST_ONLY = "file_list_only";
 
     private final List<PropertyMetadata<?>> sessionProperties;
 
@@ -118,14 +118,14 @@ public final class IcebergSessionProperties
             OrcReaderConfig orcReaderConfig,
             OrcWriterConfig orcWriterConfig,
             ParquetReaderConfig parquetReaderConfig,
-            ParquetWriterConfig parquetWriterConfig)
-    {
+            ParquetWriterConfig parquetWriterConfig) {
         sessionProperties = ImmutableList.<PropertyMetadata<?>>builder()
                 .add(dataSizeProperty(
                         SPLIT_SIZE,
                         "Target split size",
                         // Note: this is null by default & hidden, currently mainly for tests.
-                        // See https://github.com/trinodb/trino/issues/9018#issuecomment-1752929193 for further discussion.
+                        // See https://github.com/trinodb/trino/issues/9018#issuecomment-1752929193 for
+                        // further discussion.
                         null,
                         true))
                 .add(enumProperty(
@@ -246,7 +246,8 @@ public final class IcebergSessionProperties
                             if (value < 128 || value > 65536) {
                                 throw new TrinoException(
                                         INVALID_SESSION_PROPERTY,
-                                        format("%s must be between 128 and 65536: %s", PARQUET_MAX_READ_BLOCK_ROW_COUNT, value));
+                                        format("%s must be between 128 and 65536: %s", PARQUET_MAX_READ_BLOCK_ROW_COUNT,
+                                                value));
                             }
                         },
                         false))
@@ -254,7 +255,8 @@ public final class IcebergSessionProperties
                         PARQUET_SMALL_FILE_THRESHOLD,
                         "Parquet: Size below which a parquet file will be read entirely",
                         parquetReaderConfig.getSmallFileThreshold(),
-                        value -> validateMaxDataSize(PARQUET_SMALL_FILE_THRESHOLD, value, DataSize.valueOf(PARQUET_READER_MAX_SMALL_FILE_THRESHOLD)),
+                        value -> validateMaxDataSize(PARQUET_SMALL_FILE_THRESHOLD, value,
+                                DataSize.valueOf(PARQUET_READER_MAX_SMALL_FILE_THRESHOLD)),
                         false))
                 .add(booleanProperty(
                         PARQUET_IGNORE_STATISTICS,
@@ -270,15 +272,18 @@ public final class IcebergSessionProperties
                         PARQUET_WRITER_BLOCK_SIZE,
                         "Parquet: Writer block size",
                         parquetWriterConfig.getBlockSize(),
-                        value -> validateMaxDataSize(PARQUET_WRITER_BLOCK_SIZE, value, DataSize.valueOf(PARQUET_WRITER_MAX_BLOCK_SIZE)),
+                        value -> validateMaxDataSize(PARQUET_WRITER_BLOCK_SIZE, value,
+                                DataSize.valueOf(PARQUET_WRITER_MAX_BLOCK_SIZE)),
                         false))
                 .add(dataSizeProperty(
                         PARQUET_WRITER_PAGE_SIZE,
                         "Parquet: Writer page size",
                         parquetWriterConfig.getPageSize(),
                         value -> {
-                            validateMinDataSize(PARQUET_WRITER_PAGE_SIZE, value, DataSize.valueOf(PARQUET_WRITER_MIN_PAGE_SIZE));
-                            validateMaxDataSize(PARQUET_WRITER_PAGE_SIZE, value, DataSize.valueOf(PARQUET_WRITER_MAX_PAGE_SIZE));
+                            validateMinDataSize(PARQUET_WRITER_PAGE_SIZE, value,
+                                    DataSize.valueOf(PARQUET_WRITER_MIN_PAGE_SIZE));
+                            validateMaxDataSize(PARQUET_WRITER_PAGE_SIZE, value,
+                                    DataSize.valueOf(PARQUET_WRITER_MAX_PAGE_SIZE));
                         },
                         false))
                 .add(integerProperty(
@@ -286,10 +291,13 @@ public final class IcebergSessionProperties
                         "Parquet: Writer page row count",
                         parquetWriterConfig.getPageValueCount(),
                         value -> {
-                            if (value < PARQUET_WRITER_MIN_PAGE_VALUE_COUNT || value > PARQUET_WRITER_MAX_PAGE_VALUE_COUNT) {
+                            if (value < PARQUET_WRITER_MIN_PAGE_VALUE_COUNT
+                                    || value > PARQUET_WRITER_MAX_PAGE_VALUE_COUNT) {
                                 throw new TrinoException(
                                         INVALID_SESSION_PROPERTY,
-                                        format("%s must be between %s and %s: %s", PARQUET_WRITER_PAGE_VALUE_COUNT, PARQUET_WRITER_MIN_PAGE_VALUE_COUNT, PARQUET_WRITER_MAX_PAGE_VALUE_COUNT, value));
+                                        format("%s must be between %s and %s: %s", PARQUET_WRITER_PAGE_VALUE_COUNT,
+                                                PARQUET_WRITER_MIN_PAGE_VALUE_COUNT,
+                                                PARQUET_WRITER_MAX_PAGE_VALUE_COUNT, value));
                             }
                         },
                         false))
@@ -337,8 +345,10 @@ public final class IcebergSessionProperties
                         HIVE_CATALOG_NAME,
                         "Catalog to redirect to when a Hive table is referenced",
                         icebergConfig.getHiveCatalogName().orElse(null),
-                        // Session-level redirections configuration does not work well with views, as view body is analyzed in context
-                        // of a session with properties stripped off. Thus, this property is more of a test-only, or at most POC usefulness.
+                        // Session-level redirections configuration does not work well with views, as
+                        // view body is analyzed in context
+                        // of a session with properties stripped off. Thus, this property is more of a
+                        // test-only, or at most POC usefulness.
                         true))
                 .add(doubleProperty(
                         MINIMUM_ASSIGNED_SPLIT_WEIGHT,
@@ -381,7 +391,9 @@ public final class IcebergSessionProperties
                                 .map(String.class::cast)
                                 .peek(property -> {
                                     if (isNullOrEmpty(property)) {
-                                        throw new TrinoException(INVALID_SESSION_PROPERTY, format("Invalid null or empty value in %s property", QUERY_PARTITION_FILTER_REQUIRED_SCHEMAS));
+                                        throw new TrinoException(INVALID_SESSION_PROPERTY,
+                                                format("Invalid null or empty value in %s property",
+                                                        QUERY_PARTITION_FILTER_REQUIRED_SCHEMAS));
                                     }
                                 })
                                 .map(schema -> schema.toLowerCase(ENGLISH))
@@ -392,62 +404,56 @@ public final class IcebergSessionProperties
                         "Enable Incremental refresh for MVs backed by Iceberg tables, when possible.",
                         icebergConfig.isIncrementalRefreshEnabled(),
                         false))
+                .add(booleanProperty(
+                        FILE_LIST_ONLY,
+                        "When enabled, SELECT queries return the list of data files that would be scanned instead of reading data",
+                        false,
+                        false))
                 .build();
     }
 
     @Override
-    public List<PropertyMetadata<?>> getSessionProperties()
-    {
+    public List<PropertyMetadata<?>> getSessionProperties() {
         return sessionProperties;
     }
 
-    public static boolean isOrcBloomFiltersEnabled(ConnectorSession session)
-    {
+    public static boolean isOrcBloomFiltersEnabled(ConnectorSession session) {
         return session.getProperty(ORC_BLOOM_FILTERS_ENABLED, Boolean.class);
     }
 
-    public static DataSize getOrcMaxMergeDistance(ConnectorSession session)
-    {
+    public static DataSize getOrcMaxMergeDistance(ConnectorSession session) {
         return session.getProperty(ORC_MAX_MERGE_DISTANCE, DataSize.class);
     }
 
-    public static DataSize getOrcMaxBufferSize(ConnectorSession session)
-    {
+    public static DataSize getOrcMaxBufferSize(ConnectorSession session) {
         return session.getProperty(ORC_MAX_BUFFER_SIZE, DataSize.class);
     }
 
-    public static DataSize getOrcStreamBufferSize(ConnectorSession session)
-    {
+    public static DataSize getOrcStreamBufferSize(ConnectorSession session) {
         return session.getProperty(ORC_STREAM_BUFFER_SIZE, DataSize.class);
     }
 
-    public static DataSize getOrcTinyStripeThreshold(ConnectorSession session)
-    {
+    public static DataSize getOrcTinyStripeThreshold(ConnectorSession session) {
         return session.getProperty(ORC_TINY_STRIPE_THRESHOLD, DataSize.class);
     }
 
-    public static DataSize getOrcMaxReadBlockSize(ConnectorSession session)
-    {
+    public static DataSize getOrcMaxReadBlockSize(ConnectorSession session) {
         return session.getProperty(ORC_MAX_READ_BLOCK_SIZE, DataSize.class);
     }
 
-    public static boolean getOrcLazyReadSmallRanges(ConnectorSession session)
-    {
+    public static boolean getOrcLazyReadSmallRanges(ConnectorSession session) {
         return session.getProperty(ORC_LAZY_READ_SMALL_RANGES, Boolean.class);
     }
 
-    public static boolean isOrcNestedLazy(ConnectorSession session)
-    {
+    public static boolean isOrcNestedLazy(ConnectorSession session) {
         return session.getProperty(ORC_NESTED_LAZY_ENABLED, Boolean.class);
     }
 
-    public static DataSize getOrcStringStatisticsLimit(ConnectorSession session)
-    {
+    public static DataSize getOrcStringStatisticsLimit(ConnectorSession session) {
         return session.getProperty(ORC_STRING_STATISTICS_LIMIT, DataSize.class);
     }
 
-    public static boolean isOrcWriterValidate(ConnectorSession session)
-    {
+    public static boolean isOrcWriterValidate(ConnectorSession session) {
         double percentage = session.getProperty(ORC_WRITER_VALIDATE_PERCENTAGE, Double.class);
         if (percentage == 0.0) {
             return false;
@@ -458,181 +464,151 @@ public final class IcebergSessionProperties
         return ThreadLocalRandom.current().nextDouble(100) < percentage;
     }
 
-    public static OrcWriteValidationMode getOrcWriterValidateMode(ConnectorSession session)
-    {
+    public static OrcWriteValidationMode getOrcWriterValidateMode(ConnectorSession session) {
         return session.getProperty(ORC_WRITER_VALIDATE_MODE, OrcWriteValidationMode.class);
     }
 
-    public static DataSize getOrcWriterMinStripeSize(ConnectorSession session)
-    {
+    public static DataSize getOrcWriterMinStripeSize(ConnectorSession session) {
         return session.getProperty(ORC_WRITER_MIN_STRIPE_SIZE, DataSize.class);
     }
 
-    public static DataSize getOrcWriterMaxStripeSize(ConnectorSession session)
-    {
+    public static DataSize getOrcWriterMaxStripeSize(ConnectorSession session) {
         return session.getProperty(ORC_WRITER_MAX_STRIPE_SIZE, DataSize.class);
     }
 
-    public static int getOrcWriterMaxStripeRows(ConnectorSession session)
-    {
+    public static int getOrcWriterMaxStripeRows(ConnectorSession session) {
         return session.getProperty(ORC_WRITER_MAX_STRIPE_ROWS, Integer.class);
     }
 
-    public static int getOrcWriterMaxRowGroupRows(ConnectorSession session)
-    {
+    public static int getOrcWriterMaxRowGroupRows(ConnectorSession session) {
         return session.getProperty(ORC_WRITER_MAX_ROW_GROUP_ROWS, Integer.class);
     }
 
-    public static DataSize getOrcWriterMaxDictionaryMemory(ConnectorSession session)
-    {
+    public static DataSize getOrcWriterMaxDictionaryMemory(ConnectorSession session) {
         return session.getProperty(ORC_WRITER_MAX_DICTIONARY_MEMORY, DataSize.class);
     }
 
-    public static Optional<DataSize> getSplitSize(ConnectorSession session)
-    {
+    public static Optional<DataSize> getSplitSize(ConnectorSession session) {
         return Optional.ofNullable(session.getProperty(SPLIT_SIZE, DataSize.class));
     }
 
-    public static HiveCompressionCodec getCompressionCodec(ConnectorSession session)
-    {
+    public static HiveCompressionCodec getCompressionCodec(ConnectorSession session) {
         return session.getProperty(COMPRESSION_CODEC, HiveCompressionCodec.class);
     }
 
-    public static boolean isUseFileSizeFromMetadata(ConnectorSession session)
-    {
+    public static boolean isUseFileSizeFromMetadata(ConnectorSession session) {
         return session.getProperty(USE_FILE_SIZE_FROM_METADATA, Boolean.class);
     }
 
-    public static DataSize getParquetMaxReadBlockSize(ConnectorSession session)
-    {
+    public static DataSize getParquetMaxReadBlockSize(ConnectorSession session) {
         return session.getProperty(PARQUET_MAX_READ_BLOCK_SIZE, DataSize.class);
     }
 
-    public static int getParquetMaxReadBlockRowCount(ConnectorSession session)
-    {
+    public static int getParquetMaxReadBlockRowCount(ConnectorSession session) {
         return session.getProperty(PARQUET_MAX_READ_BLOCK_ROW_COUNT, Integer.class);
     }
 
-    public static DataSize getParquetSmallFileThreshold(ConnectorSession session)
-    {
+    public static DataSize getParquetSmallFileThreshold(ConnectorSession session) {
         return session.getProperty(PARQUET_SMALL_FILE_THRESHOLD, DataSize.class);
     }
 
-    public static boolean isParquetIgnoreStatistics(ConnectorSession session)
-    {
+    public static boolean isParquetIgnoreStatistics(ConnectorSession session) {
         return session.getProperty(PARQUET_IGNORE_STATISTICS, Boolean.class);
     }
 
-    public static boolean isParquetVectorizedDecodingEnabled(ConnectorSession session)
-    {
+    public static boolean isParquetVectorizedDecodingEnabled(ConnectorSession session) {
         return session.getProperty(PARQUET_VECTORIZED_DECODING_ENABLED, Boolean.class);
     }
 
-    public static DataSize getParquetWriterPageSize(ConnectorSession session)
-    {
+    public static DataSize getParquetWriterPageSize(ConnectorSession session) {
         return session.getProperty(PARQUET_WRITER_PAGE_SIZE, DataSize.class);
     }
 
-    public static int getParquetWriterPageValueCount(ConnectorSession session)
-    {
+    public static int getParquetWriterPageValueCount(ConnectorSession session) {
         return session.getProperty(PARQUET_WRITER_PAGE_VALUE_COUNT, Integer.class);
     }
 
-    public static DataSize getParquetWriterBlockSize(ConnectorSession session)
-    {
+    public static DataSize getParquetWriterBlockSize(ConnectorSession session) {
         return session.getProperty(PARQUET_WRITER_BLOCK_SIZE, DataSize.class);
     }
 
-    public static int getParquetWriterBatchSize(ConnectorSession session)
-    {
+    public static int getParquetWriterBatchSize(ConnectorSession session) {
         return session.getProperty(PARQUET_WRITER_BATCH_SIZE, Integer.class);
     }
 
-    public static boolean useParquetBloomFilter(ConnectorSession session)
-    {
+    public static boolean useParquetBloomFilter(ConnectorSession session) {
         return session.getProperty(PARQUET_USE_BLOOM_FILTER, Boolean.class);
     }
 
-    public static Duration getDynamicFilteringWaitTimeout(ConnectorSession session)
-    {
+    public static Duration getDynamicFilteringWaitTimeout(ConnectorSession session) {
         return session.getProperty(DYNAMIC_FILTERING_WAIT_TIMEOUT, Duration.class);
     }
 
-    public static boolean isStatisticsEnabled(ConnectorSession session)
-    {
+    public static boolean isStatisticsEnabled(ConnectorSession session) {
         return session.getProperty(STATISTICS_ENABLED, Boolean.class);
     }
 
-    public static boolean isExtendedStatisticsEnabled(ConnectorSession session)
-    {
+    public static boolean isExtendedStatisticsEnabled(ConnectorSession session) {
         return session.getProperty(EXTENDED_STATISTICS_ENABLED, Boolean.class);
     }
 
-    public static boolean isCollectExtendedStatisticsOnWrite(ConnectorSession session)
-    {
+    public static boolean isCollectExtendedStatisticsOnWrite(ConnectorSession session) {
         return session.getProperty(COLLECT_EXTENDED_STATISTICS_ON_WRITE, Boolean.class);
     }
 
-    public static boolean isProjectionPushdownEnabled(ConnectorSession session)
-    {
+    public static boolean isProjectionPushdownEnabled(ConnectorSession session) {
         return session.getProperty(PROJECTION_PUSHDOWN_ENABLED, Boolean.class);
     }
 
-    public static long getTargetMaxFileSize(ConnectorSession session)
-    {
+    public static long getTargetMaxFileSize(ConnectorSession session) {
         return session.getProperty(TARGET_MAX_FILE_SIZE, DataSize.class).toBytes();
     }
 
-    public static long getIdleWriterMinFileSize(ConnectorSession session)
-    {
+    public static long getIdleWriterMinFileSize(ConnectorSession session) {
         return session.getProperty(IDLE_WRITER_MIN_FILE_SIZE, DataSize.class).toBytes();
     }
 
-    public static Optional<String> getHiveCatalogName(ConnectorSession session)
-    {
+    public static Optional<String> getHiveCatalogName(ConnectorSession session) {
         return Optional.ofNullable(session.getProperty(HIVE_CATALOG_NAME, String.class));
     }
 
-    public static Duration getExpireSnapshotMinRetention(ConnectorSession session)
-    {
+    public static Duration getExpireSnapshotMinRetention(ConnectorSession session) {
         return session.getProperty(EXPIRE_SNAPSHOTS_MIN_RETENTION, Duration.class);
     }
 
-    public static Duration getRemoveOrphanFilesMinRetention(ConnectorSession session)
-    {
+    public static Duration getRemoveOrphanFilesMinRetention(ConnectorSession session) {
         return session.getProperty(REMOVE_ORPHAN_FILES_MIN_RETENTION, Duration.class);
     }
 
-    public static double getMinimumAssignedSplitWeight(ConnectorSession session)
-    {
+    public static double getMinimumAssignedSplitWeight(ConnectorSession session) {
         return session.getProperty(MINIMUM_ASSIGNED_SPLIT_WEIGHT, Double.class);
     }
 
-    public static boolean isMergeManifestsOnWrite(ConnectorSession session)
-    {
+    public static boolean isMergeManifestsOnWrite(ConnectorSession session) {
         return session.getProperty(MERGE_MANIFESTS_ON_WRITE, Boolean.class);
     }
 
-    public static boolean isSortedWritingEnabled(ConnectorSession session)
-    {
+    public static boolean isSortedWritingEnabled(ConnectorSession session) {
         return session.getProperty(SORTED_WRITING_ENABLED, Boolean.class);
     }
 
-    public static boolean isQueryPartitionFilterRequired(ConnectorSession session)
-    {
+    public static boolean isQueryPartitionFilterRequired(ConnectorSession session) {
         return session.getProperty(QUERY_PARTITION_FILTER_REQUIRED, Boolean.class);
     }
 
     @SuppressWarnings("unchecked cast")
-    public static Set<String> getQueryPartitionFilterRequiredSchemas(ConnectorSession session)
-    {
-        Set<String> queryPartitionFilterRequiredSchemas = (Set<String>) session.getProperty(QUERY_PARTITION_FILTER_REQUIRED_SCHEMAS, Set.class);
+    public static Set<String> getQueryPartitionFilterRequiredSchemas(ConnectorSession session) {
+        Set<String> queryPartitionFilterRequiredSchemas = (Set<String>) session
+                .getProperty(QUERY_PARTITION_FILTER_REQUIRED_SCHEMAS, Set.class);
         requireNonNull(queryPartitionFilterRequiredSchemas, "queryPartitionFilterRequiredSchemas is null");
         return queryPartitionFilterRequiredSchemas;
     }
 
-    public static boolean isIncrementalRefreshEnabled(ConnectorSession session)
-    {
+    public static boolean isIncrementalRefreshEnabled(ConnectorSession session) {
         return session.getProperty(INCREMENTAL_REFRESH_ENABLED, Boolean.class);
+    }
+
+    public static boolean isFileListOnly(ConnectorSession session) {
+        return session.getProperty(FILE_LIST_ONLY, Boolean.class);
     }
 }

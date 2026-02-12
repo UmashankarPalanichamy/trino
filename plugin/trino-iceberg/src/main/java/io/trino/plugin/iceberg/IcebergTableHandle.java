@@ -36,27 +36,29 @@ import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.joining;
 
 public class IcebergTableHandle
-        implements ConnectorTableHandle
-{
+        implements ConnectorTableHandle {
     private final CatalogHandle catalog;
     private final String schemaName;
     private final String tableName;
     private final TableType tableType;
     private final Optional<Long> snapshotId;
     private final String tableSchemaJson;
-    // Empty means the partitioning spec is not known (can be the case for certain time travel queries).
+    // Empty means the partitioning spec is not known (can be the case for certain
+    // time travel queries).
     private final Optional<String> partitionSpecJson;
     private final int formatVersion;
     private final String tableLocation;
     private final Map<String, String> storageProperties;
 
-    // Filter used during split generation and table scan, but not required to be strictly enforced by Iceberg Connector
+    // Filter used during split generation and table scan, but not required to be
+    // strictly enforced by Iceberg Connector
     private final TupleDomain<IcebergColumnHandle> unenforcedPredicate;
 
     // Filter guaranteed to be enforced by Iceberg connector
     private final TupleDomain<IcebergColumnHandle> enforcedPredicate;
 
-    // Columns that are present in {@link Constraint#predicate()} applied on the table scan
+    // Columns that are present in {@link Constraint#predicate()} applied on the
+    // table scan
     private final Set<IcebergColumnHandle> constraintColumns;
 
     // semantically limit is applied after enforcedPredicate
@@ -71,6 +73,9 @@ public class IcebergTableHandle
 
     // ANALYZE only. Coordinator-only
     private final Optional<Boolean> forAnalyze;
+
+    // FILE_LIST_ONLY mode. Coordinator-only
+    private final boolean fileListOnly;
 
     @JsonCreator
     @DoNotCall // For JSON deserialization only
@@ -89,8 +94,8 @@ public class IcebergTableHandle
             @JsonProperty("projectedColumns") Set<IcebergColumnHandle> projectedColumns,
             @JsonProperty("nameMappingJson") Optional<String> nameMappingJson,
             @JsonProperty("tableLocation") String tableLocation,
-            @JsonProperty("storageProperties") Map<String, String> storageProperties)
-    {
+            @JsonProperty("storageProperties") Map<String, String> storageProperties,
+            @JsonProperty("fileListOnly") boolean fileListOnly) {
         return new IcebergTableHandle(
                 catalog,
                 schemaName,
@@ -110,7 +115,8 @@ public class IcebergTableHandle
                 false,
                 Optional.empty(),
                 ImmutableSet.of(),
-                Optional.empty());
+                Optional.empty(),
+                fileListOnly);
     }
 
     public IcebergTableHandle(
@@ -132,8 +138,8 @@ public class IcebergTableHandle
             boolean recordScannedFiles,
             Optional<DataSize> maxScannedFileSize,
             Set<IcebergColumnHandle> constraintColumns,
-            Optional<Boolean> forAnalyze)
-    {
+            Optional<Boolean> forAnalyze,
+            boolean fileListOnly) {
         this.catalog = requireNonNull(catalog, "catalog is null");
         this.schemaName = requireNonNull(schemaName, "schemaName is null");
         this.tableName = requireNonNull(tableName, "tableName is null");
@@ -153,135 +159,119 @@ public class IcebergTableHandle
         this.maxScannedFileSize = requireNonNull(maxScannedFileSize, "maxScannedFileSize is null");
         this.constraintColumns = ImmutableSet.copyOf(requireNonNull(constraintColumns, "constraintColumns is null"));
         this.forAnalyze = requireNonNull(forAnalyze, "forAnalyze is null");
+        this.fileListOnly = fileListOnly;
     }
 
     @JsonProperty
-    public CatalogHandle getCatalog()
-    {
+    public CatalogHandle getCatalog() {
         return catalog;
     }
 
     @JsonProperty
-    public String getSchemaName()
-    {
+    public String getSchemaName() {
         return schemaName;
     }
 
     @JsonProperty
-    public String getTableName()
-    {
+    public String getTableName() {
         return tableName;
     }
 
     @JsonProperty
-    public TableType getTableType()
-    {
+    public TableType getTableType() {
         return tableType;
     }
 
     // Empty only when reading from a table that has no snapshots yet.
     @JsonProperty
-    public Optional<Long> getSnapshotId()
-    {
+    public Optional<Long> getSnapshotId() {
         return snapshotId;
     }
 
     @JsonProperty
-    public String getTableSchemaJson()
-    {
+    public String getTableSchemaJson() {
         return tableSchemaJson;
     }
 
     @JsonProperty
-    public Optional<String> getPartitionSpecJson()
-    {
+    public Optional<String> getPartitionSpecJson() {
         return partitionSpecJson;
     }
 
     @JsonProperty
-    public int getFormatVersion()
-    {
+    public int getFormatVersion() {
         return formatVersion;
     }
 
     @JsonProperty
-    public TupleDomain<IcebergColumnHandle> getUnenforcedPredicate()
-    {
+    public TupleDomain<IcebergColumnHandle> getUnenforcedPredicate() {
         return unenforcedPredicate;
     }
 
     @JsonProperty
-    public TupleDomain<IcebergColumnHandle> getEnforcedPredicate()
-    {
+    public TupleDomain<IcebergColumnHandle> getEnforcedPredicate() {
         return enforcedPredicate;
     }
 
     @JsonProperty
-    public OptionalLong getLimit()
-    {
+    public OptionalLong getLimit() {
         return limit;
     }
 
     @JsonProperty
-    public Set<IcebergColumnHandle> getProjectedColumns()
-    {
+    public Set<IcebergColumnHandle> getProjectedColumns() {
         return projectedColumns;
     }
 
     @JsonProperty
-    public Optional<String> getNameMappingJson()
-    {
+    public Optional<String> getNameMappingJson() {
         return nameMappingJson;
     }
 
     @JsonProperty
-    public String getTableLocation()
-    {
+    public String getTableLocation() {
         return tableLocation;
     }
 
     @JsonProperty
-    public Map<String, String> getStorageProperties()
-    {
+    public Map<String, String> getStorageProperties() {
         return storageProperties;
     }
 
     @JsonIgnore
-    public boolean isRecordScannedFiles()
-    {
+    public boolean isRecordScannedFiles() {
         return recordScannedFiles;
     }
 
     @JsonIgnore
-    public Optional<DataSize> getMaxScannedFileSize()
-    {
+    public Optional<DataSize> getMaxScannedFileSize() {
         return maxScannedFileSize;
     }
 
     @JsonIgnore
-    public Set<IcebergColumnHandle> getConstraintColumns()
-    {
+    public Set<IcebergColumnHandle> getConstraintColumns() {
         return constraintColumns;
     }
 
     @JsonIgnore
-    public Optional<Boolean> getForAnalyze()
-    {
+    public Optional<Boolean> getForAnalyze() {
         return forAnalyze;
     }
 
-    public SchemaTableName getSchemaTableName()
-    {
+    @JsonProperty
+    public boolean isFileListOnly() {
+        return fileListOnly;
+    }
+
+    public SchemaTableName getSchemaTableName() {
         return new SchemaTableName(schemaName, tableName);
     }
 
-    public SchemaTableName getSchemaTableNameWithType()
-    {
+    public SchemaTableName getSchemaTableNameWithType() {
         return new SchemaTableName(schemaName, tableName + "$" + tableType.name().toLowerCase(Locale.ROOT));
     }
 
-    public IcebergTableHandle withProjectedColumns(Set<IcebergColumnHandle> projectedColumns)
-    {
+    public IcebergTableHandle withProjectedColumns(Set<IcebergColumnHandle> projectedColumns) {
         return new IcebergTableHandle(
                 catalog,
                 schemaName,
@@ -301,11 +291,11 @@ public class IcebergTableHandle
                 recordScannedFiles,
                 maxScannedFileSize,
                 constraintColumns,
-                forAnalyze);
+                forAnalyze,
+                fileListOnly);
     }
 
-    public IcebergTableHandle forAnalyze()
-    {
+    public IcebergTableHandle forAnalyze() {
         return new IcebergTableHandle(
                 catalog,
                 schemaName,
@@ -325,11 +315,11 @@ public class IcebergTableHandle
                 recordScannedFiles,
                 maxScannedFileSize,
                 constraintColumns,
-                Optional.of(true));
+                Optional.of(true),
+                fileListOnly);
     }
 
-    public IcebergTableHandle forOptimize(boolean recordScannedFiles, DataSize maxScannedFileSize)
-    {
+    public IcebergTableHandle forOptimize(boolean recordScannedFiles, DataSize maxScannedFileSize) {
         return new IcebergTableHandle(
                 catalog,
                 schemaName,
@@ -349,12 +339,12 @@ public class IcebergTableHandle
                 recordScannedFiles,
                 Optional.of(maxScannedFileSize),
                 constraintColumns,
-                forAnalyze);
+                forAnalyze,
+                fileListOnly);
     }
 
     @Override
-    public boolean equals(Object o)
-    {
+    public boolean equals(Object o) {
         if (this == o) {
             return true;
         }
@@ -381,12 +371,12 @@ public class IcebergTableHandle
                 Objects.equals(storageProperties, that.storageProperties) &&
                 Objects.equals(maxScannedFileSize, that.maxScannedFileSize) &&
                 Objects.equals(constraintColumns, that.constraintColumns) &&
-                Objects.equals(forAnalyze, that.forAnalyze);
+                Objects.equals(forAnalyze, that.forAnalyze) &&
+                fileListOnly == that.fileListOnly;
     }
 
     @Override
-    public int hashCode()
-    {
+    public int hashCode() {
         return Objects.hash(
                 catalog,
                 schemaName,
@@ -406,18 +396,17 @@ public class IcebergTableHandle
                 recordScannedFiles,
                 maxScannedFileSize,
                 constraintColumns,
-                forAnalyze);
+                forAnalyze,
+                fileListOnly);
     }
 
     @Override
-    public String toString()
-    {
+    public String toString() {
         StringBuilder builder = new StringBuilder(getSchemaTableNameWithType().toString());
         snapshotId.ifPresent(snapshotId -> builder.append("@").append(snapshotId));
         if (enforcedPredicate.isNone()) {
             builder.append(" constraint=FALSE");
-        }
-        else if (!enforcedPredicate.isAll()) {
+        } else if (!enforcedPredicate.isAll()) {
             builder.append(" constraint on ");
             builder.append(enforcedPredicate.getDomains().orElseThrow().keySet().stream()
                     .map(IcebergColumnHandle::getQualifiedName)
